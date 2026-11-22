@@ -1,4 +1,4 @@
-# SkyRaider v1.2
+# SkyRaider v1.3
 
 A World War I bombing sortie with 16-bit-style pixel art. Fly a biplane up the screen over farmland, the front-line trenches and army camps, and drop bombs on military targets. Where a bomb lands depends on where you are, when you let go, how fast you're flying and which way the wind is blowing. You have 90 seconds and 2 planes per sortie.
 
@@ -8,7 +8,7 @@ You don't need to install anything. The game is plain HTML, CSS and JavaScript, 
 
 1. Download [vibegames-main.zip](https://github.com/jgabemartin/vibegames/archive/refs/heads/main.zip), or click the green **Code** button on the repo page, then **Download ZIP**.
 2. Unzip it.
-3. Open the `skyraider-v1.2` folder and double-click `index.html`.
+3. Open the `skyraider-v1.3` folder and double-click `index.html`.
 
 The game opens on a title screen. Press Enter to see your mission orders, and a march starts playing. Press Enter again to accept the mission and take off.
 
@@ -18,7 +18,7 @@ The game opens on a title screen. Press Enter to see your mission orders, and a 
 |---|---|
 | Left / Right (or A / D) | Steer |
 | Up / Down (or W / S) | Fly forward up the screen, or drop back |
-| Enter | See your mission, then accept it and take off (or fly again) |
+| Enter | See your mission, then accept it and take off (or fly the next level, or again) |
 | Space | Drop a bomb (or fly again) |
 | P | Pause (the game also pauses when the window loses focus) |
 | M | Sound on or off (remembered) |
@@ -27,11 +27,41 @@ The game opens on a title screen. Press Enter to see your mission orders, and a 
 
 ### The sortie
 
-- Each sortie lasts 90 seconds. The map is new every sortie, in three parts:
+- Each sortie lasts 90 seconds. The map is new every sortie, in four parts:
   1. **Farmland:** fields, villages, a river with a bridge, and supply depots. An air-raid siren wails as you fly over each village.
   2. **The front:** two sets of facing trench lines, four zig-zag lines in all, with barbed wire, shell-cratered no man's land between each pair, and artillery behind them.
-  3. **Army camps:** fenced camps full of tents, trucks, guns and ammo dumps. An alarm sounds as each camp comes into view.
+  3. **Army camps:** two fenced camps full of tents, trucks, guns and ammo dumps. An alarm sounds as each camp comes into view.
+  4. **The final target:** a large fenced complex that's different on each level. See below.
 - You get 2 planes. The sortie ends when time runs out or both planes are shot down.
+
+### Levels
+
+There are three levels, flown in order. The level number shows at the top of the screen, and its name flashes up as you take off.
+
+| Level | Name | What's different |
+|---|---|---|
+| 1 | Daylight raid | The standard sortie, ending at a blimp depot. |
+| 2 | Dusk raid | Ends at a munitions factory. Evening light. Buildings stay dark, but trucks show headlights, AA guns sweep searchlights toward you, and gun flashes, flak, fires and explosions light up the gloom. Your plane shows small red and green wingtip lights. The bombsight turns bright yellow. Flak fires about 15% faster. |
+| 3 | Winter raid | Ends at a scientific research station. Snow covers the map, the river is frozen and snow falls, drifting with the wind. The bombsight turns dark so it shows against the snow. Flak fires about 25% faster and the wind blows up to a third harder, so bombs drift further. |
+
+- Survive to the end of a sortie to move on to the next level. Press Enter (or Space) on the summary screen to fly it.
+- If both planes are shot down, you fly the same level again.
+- Finish level 3 and the campaign is won. You can then start again from level 1.
+- Each level is scored on its own, with its own rank. Your best score is the best single sortie on any level.
+
+### The final target
+
+Each level ends at a big target, guarded by two AA guns at its gate. An alarm sounds and **TARGET AHEAD!** flashes as it comes into view. It's made of several large structures, each with its own explosion:
+
+| Level | Final target | Structures | How it blows up |
+|---|---|---|---|
+| 1 | Blimp depot | An airship hangar, three airships moored on the field, two hydrogen gas tanks | Hydrogen: a blinding flash and a huge fireball that billows upward, raining burning fabric |
+| 2 | Munitions factory | Two sawtooth-roofed factory halls, three smokestacks, four stacks of shells | Munitions: debris, some of it burning, is thrown high into the air and falls back across the yard. Shells cook off after the blast, and a shell stack sets off its neighbors |
+| 3 | Research station | A tesla coil wired to two radio masts, two observatory domes, two laboratories | Blasts in cyan, magenta and green, with colored flashes and electric bolts crackling outward. The coil crackles with sparks while it stands, and the masts blink red |
+
+- The biggest structures take more than one bomb: the hangar and the tesla coil take 3 hits, the factory halls and observatory domes take 2. Each hit shows **HIT 1/3** and so on, and a damaged structure smokes and burns until it's destroyed.
+- Destroy every structure for a **+1000** bonus and a final, even bigger explosion.
+- The end-of-sortie summary shows how many of the target's structures you destroyed, or **DESTROYED** if you got them all.
 
 ### Dropping bombs
 
@@ -50,6 +80,7 @@ The game opens on a title screen. Press Enter to see your mission orders, and a 
 - The wind blows left or right. Its strength shifts during the sortie. The **WIND** box shows the direction and strength, and chimney smoke and camp flags lean with it.
 - Bombs drift with the wind as they fall.
 - The wind also pushes your plane and the blimps a little.
+- You can turn the wind off on the mission orders before you take off: press Left or Right to switch **WIND** between ON and OFF. With it off the air stays still all sortie and bombs don't drift. The setting is remembered.
 
 ### Flying forward and back
 
@@ -70,6 +101,18 @@ The game opens on a title screen. Press Enter to see your mission orders, and a 
 | Bridge | 200 |
 | Blimp winch (brings its blimp down) | 250 |
 | **Village house or church** | **-100** |
+
+Final-target structures:
+
+| Structure | Points |
+|---|---|
+| Stack of shells | 120 |
+| Smokestack | 150 |
+| Hydrogen gas tank, radio mast, laboratory | 200 |
+| Moored airship | 250 |
+| Factory hall, observatory dome | 300 |
+| Airship hangar, tesla coil | 400 |
+| Every structure in the final target | +1000 bonus |
 
 - Each plane still flying at the end of the 90 seconds is worth **+200**.
 - Your best score is saved in your browser.
@@ -110,6 +153,13 @@ At the end of each sortie you're awarded a rank for your score:
 
 ## Change log
 
+### 1.3: Three levels with a big final target each
+
+- Three levels, flown in order: the daylight raid, a dusk raid with headlights, searchlights and glowing gunfire, and a winter raid over snow with falling snowflakes. Survive a sortie to move on. Each level has faster flak, and winter has stronger wind.
+- Each level ends at its own final target, after two army camps: a blimp depot with hydrogen explosions, a munitions factory that throws debris into the air, and a research station that blows up in colored flashes and electric bolts. The biggest structures take several hits, and destroying the whole target earns a +1000 bonus.
+- At dusk the bombsight turns bright yellow, and in winter it turns dark so it shows against the snow.
+- Wind can be switched off on the mission orders.
+
 ### 1.2: Forward and back flying, mission orders and bigger blasts
 
 - No more altitude. Up and Down now fly the plane forward and back on the screen. A bomb's forward speed comes partly from yours, and every bomb takes the same time to fall. The altitude gauge and score multiplier are gone.
@@ -146,15 +196,15 @@ At the end of each sortie you're awarded a rank for your score:
 ## Files
 
 - `index.html`: page layout
-- `game-v1.2.js`: map generation, flying, bombs and the bombsight, blimps, AA guns and flak, scoring, screens and drawing
-- `sprites-v1.2.js`: the color palette, pixel-art sprites and the bitmap font
-- `sfx-v1.2.js`: sound effects, made with the Web Audio API. Plays the recorded clips below, or coded stand-ins until they're ready. Also plays the title music
+- `game-v1.3.js`: map generation, flying, bombs and the bombsight, blimps, AA guns and flak, scoring, screens and drawing
+- `sprites-v1.3.js`: the color palette, pixel-art sprites and the bitmap font
+- `sfx-v1.3.js`: sound effects, made with the Web Audio API. Plays the recorded clips below, or coded stand-ins until they're ready. Also plays the title music
 - `title-music.mp3`: the march on the title card. It's too long to embed, so it plays from the file through an `<audio>` element, which works from disk
 - `engine.mp3`, `bomb-whistle.mp3`, `explosion-1.mp3`, `explosion-2.mp3`, `explosion-3.mp3`, `flak-fire-1.mp3`, `flak-fire-2.mp3`, `base-alarm.mp3`, `siren.mp3`: the recorded sounds
-- `engine-v1.2.js`, `bomb-whistle-v1.2.js`, `explosion-1-v1.2.js`, `explosion-2-v1.2.js`, `explosion-3-v1.2.js`, `flak-fire-1-v1.2.js`, `flak-fire-2-v1.2.js`, `base-alarm-v1.2.js`, `siren-v1.2.js`: the same sounds embedded as base64, so they play when `index.html` is opened straight from disk
-- `style-v1.2.css`: page styling
+- `engine-v1.3.js`, `bomb-whistle-v1.3.js`, `explosion-1-v1.3.js`, `explosion-2-v1.3.js`, `explosion-3-v1.3.js`, `flak-fire-1-v1.3.js`, `flak-fire-2-v1.3.js`, `base-alarm-v1.3.js`, `siren-v1.3.js`: the same sounds embedded as base64, so they play when `index.html` is opened straight from disk
+- `style-v1.3.css`: page styling
 
-The folder and the `-v1.2` file names include the version number. For a new version:
+The folder and the `-v1.3` file names include the version number. For a new version:
 
 - Rename the folder and those files.
 - Update `VERSION` at the top of the game file.
@@ -173,6 +223,7 @@ Adding these to the end of the `index.html` address helps with testing. Players 
 - `&t=30`: start 30 seconds into the sortie.
 - `&seed=7`: use the same map every time.
 - `&hp=1`: each plane starts with only 1 hit left, to see the damage smoke.
+- `&level=2`: start on level 2 (dusk) or 3 (winter).
 - `&sim=5`: play 5 seconds instantly before the first frame, and put the sortie's stats in the page title. Used for screenshots in a headless browser.
 
 For example: `index.html?demo&seed=7&t=30&sim=4`.

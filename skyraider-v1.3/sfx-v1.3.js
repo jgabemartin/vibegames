@@ -1,7 +1,7 @@
 // SkyRaider sound effects, made with the Web Audio API. The engine, the bomb whistle, the
 // explosions, the flak guns firing and the camp alarm are recorded clips embedded as base64
-// (engine-v1.2.js, bomb-whistle-v1.2.js, explosion-1/2/3-v1.2.js, flak-fire-1/2-v1.2.js,
-// base-alarm-v1.2.js, siren-v1.2.js);
+// (engine-v1.3.js, bomb-whistle-v1.3.js, explosion-1/2/3-v1.3.js, flak-fire-1/2-v1.3.js,
+// base-alarm-v1.3.js, siren-v1.3.js);
 // everything else is made in code. Until the clips are decoded, coded versions play instead.
 const Sfx = (() => {
   const MUTE_KEY = "skyRaiderMuted";

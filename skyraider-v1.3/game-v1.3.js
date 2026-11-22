@@ -1,5 +1,5 @@
 (() => {
-  const VERSION = "1.2"; // keep in step with the folder and file names and the README change log
+  const VERSION = "1.3"; // keep in step with the folder and file names and the README change log
 
   const canvas = document.getElementById("game");
   const ctx = canvas.getContext("2d");
@@ -18,6 +18,7 @@
   const SEED = params.has("seed") ? parseInt(params.get("seed"), 10) : null;
   const SIM = Math.max(0, Math.min(100, parseFloat(params.get("sim")) || 0));
   const START_HP = parseInt(params.get("hp"), 10) || 99; // capped at PLANE_HITS when a plane is made
+  const START_LEVEL = Math.max(1, Math.min(3, parseInt(params.get("level"), 10) || 1));
 
   // ---- Tuning (units: pixels and seconds) ----
   const SORTIE_TIME = 90;
@@ -60,6 +61,16 @@
   const VILLAGE_HALF = 52; // how far a village's houses spread from its center
   const PLANE_BONUS = 200;
   const BEST_KEY = "skyRaiderBest";
+  const WIND_KEY = "skyRaiderWind";
+
+  // Three levels, flown in order. flak: multiplies the time between shots; wind: multiplies its strength
+  const LEVELS = [
+    null,
+    { name: "DAYLIGHT RAID", flak: 1, wind: 1 },
+    { name: "DUSK RAID", flak: 0.85, wind: 1 },
+    { name: "WINTER RAID", flak: 0.75, wind: 1.35 },
+  ];
+  const LAST_LEVEL = 3;
 
   // Map bands, as distance from the start (the bottom of the strip)
   const FARM_END = 1000;
@@ -70,7 +81,14 @@
   const LINE_PAIRS = [[1230, 1570], [1990, 2330]];
   const inNoMansLand = (d, pad) => LINE_PAIRS.some(([a, b]) => d > a - pad && d < b + pad);
 
-  const POINTS = { trench: 25, truck: 50, tent: 75, gun: 100, aa: 125, ammo: 150, bridge: 200, winch: 250, house: -100 };
+  const POINTS = {
+    trench: 25, truck: 50, tent: 75, gun: 100, aa: 125, ammo: 150, bridge: 200, winch: 250, house: -100,
+    // the final targets
+    hangar: 400, moored: 250, gastank: 200, hall: 300, stack: 150, shells: 120, dome: 300, mast: 200, coil: 400, lab: 200,
+  };
+  const FIN_D = 3470; // the final target's center, as distance from the start
+  const FIN_HALF = 115; // half its depth
+  const FINALE_BONUS = 1000; // for destroying every structure in it
 
   // Award levels by final score: the highest rank whose minimum the score beats
   const RANKS = [
@@ -139,6 +157,9 @@
   // ---- State ----
   let state = "title"; // title | playing | paused | over
   let showOrders = false; // title screen: false shows the game's name, true the mission orders
+  let level = START_LEVEL; // 1 day, 2 dusk, 3 winter
+  let levelBannerT = 0; // counts down while the level's name shows at the start of a sortie
+  let snow = []; // falling snowflakes in winter, in screen space
   let world = null;
   let animT = 0;
   let time = 0;
@@ -164,19 +185,28 @@
   let planeBonus = 0;
   let newBest = false;
   let soundMsgT = 0;
-  let baseAlertT = 0; // counts down while "ENEMY BASE AHEAD!" flashes
+  let baseAlertT = 0; // counts down while the alert flashes
+  let alertText = ["ENEMY BASE AHEAD!"]; // the alert's lines
+  let timers = []; // effects scheduled a moment later
+  let flashA = 0; // a full-screen flash from the biggest explosions
+  let flashColor = "#ffffff";
   let jumpUsed = false;
   let best = 0;
+  let windOn = true; // chosen on the mission orders; off means still air all sortie
   try {
     best = parseInt(localStorage.getItem(BEST_KEY), 10) || 0;
+    windOn = localStorage.getItem(WIND_KEY) !== "0";
   } catch (e) {
-    // storage blocked: best score starts at 0
+    // storage blocked: best score starts at 0 and the wind is on
   }
   const keys = {};
   const clouds = [];
 
   const viewTop = () => STRIP_H - H - scroll;
   const toStrip = (screenY) => screenY + viewTop();
+  const windMax = () => WIND_MAX * LEVELS[level].wind;
+  const isDusk = () => level === 2 && state !== "title";
+  const isWinter = () => level === 3 && state !== "title";
   const heightOf = (alt) => 0.35 + 0.65 * alt;
   // A bomb's forward speed over the ground: the scroll, plus part of the plane's own speed up the screen
   const bombFwd = (p) => SCROLL - p.vy * BOMB_INHERIT;
@@ -184,7 +214,8 @@
   // ============================================================
   // World generation: the whole map is painted once per sortie onto a tall strip
   // ============================================================
-  function buildWorld(seed) {
+  function buildWorld(seed, lvl = 1) {
+    const winter = lvl === 3;
     rnd = mulberry32(seed);
     const strip = document.createElement("canvas");
     strip.width = W;
@@ -210,6 +241,7 @@
     paintFront(w);
     placeVillages(w);
     paintCamps(w);
+    placeFinale(w, lvl);
     paintRoad(w);
     paintRiver(w);
     placeFarmTargets(w);
@@ -218,8 +250,24 @@
     placeAAGuns(w);
     paintTrees(w);
     speckle(w);
+    if (winter) snowCover(w);
     rnd = Math.random;
     return w;
+  }
+
+  // Winter: blanket the painted map in snow and freeze the river. Dark things (trees, trenches,
+  // hedges, craters) stay darker, so the map still reads
+  function snowCover(w) {
+    const img = w.g.getImageData(0, 0, W, STRIP_H);
+    const a = img.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const lum = (a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11) / 255;
+      const t = 255 * Math.min(1, 0.4 + 1.2 * lum) * 0.88;
+      a[i] = a[i] * 0.12 + t * 0.92;
+      a[i + 1] = a[i + 1] * 0.12 + t * 0.96;
+      a[i + 2] = a[i + 2] * 0.12 + t;
+    }
+    w.g.putImageData(img, 0, 0);
   }
 
   function isFree(w, x, y, hw, hh, roadGap = 6) {
@@ -439,7 +487,7 @@
 
   function paintCamps(w) {
     const g = w.g;
-    for (const dc of [ri(2820, 2880), ri(3100, 3170), ri(3380, 3440), ri(3660, 3720)]) {
+    for (const dc of [ri(2820, 2880), ri(3100, 3170)]) {
       const cw = ri(104, 128);
       const ch = ri(76, 92);
       const rx = w.roadX(dc);
@@ -499,7 +547,7 @@
     const g = w.g;
     for (let d = 0; d < STRIP_H; d++) {
       // No road through no man's land, and a broken one either side of it
-      if (inNoMansLand(d, 40)) continue;
+      if (inNoMansLand(d, 40) || Math.abs(d - FIN_D) < FIN_HALF) continue;
       if (inNoMansLand(d, 90) && d % 20 < 9) continue;
       const y = STRIP_H - d;
       const x = w.roadX(d);
@@ -564,8 +612,8 @@
       { d: rr(640, 780), n: 2, lo: 100, hi: FARM_END - 40 },
       { d: rr(1700, 1790), n: 2, lo: LINE_PAIRS[0][1] + 100, hi: LINE_PAIRS[1][0] - 100 },
       { d: rr(2460, 2550), n: 2, lo: LINE_PAIRS[1][1] + 100, hi: FRONT_END + 80 },
-      { d: rr(2950, 3040), n: 2, lo: FRONT_END + 60, hi: TRAVEL + 200 },
-      { d: rr(3240, 3340), n: 3, lo: FRONT_END + 60, hi: TRAVEL + 200 },
+      { d: rr(2950, 3040), n: 2, lo: FRONT_END + 60, hi: FIN_D - FIN_HALF - 20 },
+      { d: rr(3180, 3300), n: 3, lo: FRONT_END + 60, hi: FIN_D - FIN_HALF - 20 },
     ];
     for (const gr of groups) {
       const speed = rr(7, 12) * (rnd() < 0.5 ? -1 : 1);
@@ -628,6 +676,252 @@
         break;
       }
     }
+  }
+
+  // ============================================================
+  // The big target at the end of each level: a fenced complex of large structures
+  // ============================================================
+  const R = (g, c, x, y, w, h) => {
+    g.fillStyle = c;
+    g.fillRect(x, y, w, h);
+  };
+
+  // Each structure is painted in code onto its own canvas, with a charred copy for when it's destroyed
+  function makeArt(w, h, paint) {
+    const img = document.createElement("canvas");
+    img.width = w;
+    img.height = h;
+    paint(img.getContext("2d"), w, h);
+    const burnt = document.createElement("canvas");
+    burnt.width = w;
+    burnt.height = h;
+    const g = burnt.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, w, h);
+    const a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      if (!a[i + 3]) continue;
+      const v = ((a[i] + a[i + 1] + a[i + 2]) / 3) * 0.28 + Math.random() * 14;
+      a[i] = v + 8;
+      a[i + 1] = v + 2;
+      a[i + 2] = v;
+      if (Math.random() < 0.08) a[i + 3] = 0; // holes burnt through
+    }
+    g.putImageData(d, 0, 0);
+    return { img, burnt };
+  }
+
+  const FIN_PAINT = {
+    // Airship shed: a long curved roof, lit along the top, with open doors at both ends
+    hangar: [72, 36, (g, w, h) => {
+      for (let y = 0; y < h; y++) {
+        const k = y / (h - 1);
+        R(g, k < 0.2 ? "#a7b3a0" : k < 0.55 ? "#8c9988" : k < 0.85 ? "#727f6f" : "#59644f", 0, y, w, 1);
+      }
+      for (let x = 3; x < w - 3; x += 4) R(g, "rgba(40,48,38,0.35)", x, 1, 1, h - 2);
+      R(g, "#3e463b", 0, 0, w, 1);
+      R(g, "#3e463b", 0, h - 1, w, 1);
+      R(g, "#c9c6b8", 10, 2, w - 20, 1);
+      R(g, "#1e2220", 0, 4, 3, h - 8);
+      R(g, "#1e2220", w - 3, 4, 3, h - 8);
+    }],
+    // An airship lying on the field, nose tied to a mooring mast
+    moored: [40, 15, (g, w, h) => {
+      g.save();
+      g.translate(8 + 16, h / 2);
+      g.rotate(-Math.PI / 2);
+      g.drawImage(S.blimp, -7, -16);
+      g.restore();
+      R(g, "#2e2e2e", 1, 5, 5, 5);
+      R(g, "#8a8a8a", 2, 6, 3, 3);
+      R(g, "#2e2e2e", 5, 7, 4, 1);
+    }],
+    // Hydrogen gas holder: a round tank with a red warning band
+    gastank: [26, 26, (g) => {
+      pixCircle(g, 13, 13, 12, "#4e5258");
+      pixCircle(g, 13, 13, 11, "#8a9098");
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2;
+        R(g, "#b8402e", Math.round(13 + Math.cos(a) * 9), Math.round(13 + Math.sin(a) * 9), 1, 1);
+      }
+      pixCircle(g, 13, 13, 7, "#9ea4ac");
+      pixCircle(g, 11, 11, 3, "#c4cad2");
+    }],
+    // Factory hall with a sawtooth roof: tarred slopes and strips of north-light glazing
+    hall: [76, 34, (g, w, h) => {
+      R(g, "#3a2a20", 0, 0, w, h);
+      for (let x = 1; x < w - 1; x += 8) {
+        R(g, "#8b5a3c", x, 1, 5, h - 3);
+        R(g, "#a46e4c", x, 1, 2, h - 3);
+        R(g, "#5e7f92", x + 5, 1, 2, h - 3);
+        R(g, "#9cc4d8", x + 5, 2, 1, h - 5);
+      }
+      R(g, "#2a1e16", 0, h - 2, w, 2);
+    }],
+    // Brick smokestack seen from above
+    stack: [14, 14, (g) => {
+      pixCircle(g, 7, 7, 6, "#5a2a1c");
+      pixCircle(g, 7, 7, 5, "#8a3f2c");
+      R(g, "#b0583e", 3, 3, 3, 1);
+      pixCircle(g, 7, 7, 3, "#141414");
+    }],
+    // Shells stacked nose-up on a pallet
+    shells: [24, 16, (g, w, h) => {
+      R(g, "#4e3a24", 0, 0, w, h);
+      R(g, "#6b5434", 1, 1, w - 2, h - 2);
+      for (const y of [4, 11]) {
+        for (let x = 3; x < w - 1; x += 4) {
+          pixCircle(g, x, y, 2, "#7a5a20");
+          pixCircle(g, x, y, 1, "#c9a24a");
+          R(g, "#f0d880", x - 1, y - 1, 1, 1);
+        }
+      }
+    }],
+    // Observatory dome: grey panels, an open slit, glints of glass
+    dome: [34, 34, (g) => {
+      pixCircle(g, 17, 17, 16, "#4e545c");
+      pixCircle(g, 17, 17, 15, "#c8ccd2");
+      pixCircle(g, 20, 20, 11, "#aab0b8");
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        for (let r = 4; r < 15; r++) R(g, "#8a9098", Math.round(17 + Math.cos(a) * r), Math.round(17 + Math.sin(a) * r), 1, 1);
+      }
+      R(g, "#1b1b26", 15, 3, 4, 14);
+      R(g, "#7fe0ff", 9, 9, 3, 2);
+      R(g, "#7fe0ff", 23, 21, 2, 2);
+    }],
+    // Lattice radio mast seen from above
+    mast: [16, 16, (g, w, h) => {
+      R(g, "#6e747c", 0, 0, w, 2);
+      R(g, "#6e747c", 0, h - 2, w, 2);
+      R(g, "#6e747c", 0, 0, 2, h);
+      R(g, "#6e747c", w - 2, 0, 2, h);
+      for (let i = 2; i < w - 2; i++) {
+        R(g, "#9aa0a8", i, i, 1, 1);
+        R(g, "#9aa0a8", w - 1 - i, i, 1, 1);
+      }
+      R(g, "#c8ccd2", 6, 6, 4, 4);
+    }],
+    // Tesla coil: copper windings around a silver top-load
+    coil: [30, 30, (g) => {
+      pixCircle(g, 15, 15, 14, "#5a3a20");
+      pixCircle(g, 15, 15, 13, "#c87a3a");
+      pixCircle(g, 15, 15, 11, "#8a4a22");
+      pixCircle(g, 15, 15, 10, "#e8a060");
+      pixCircle(g, 15, 15, 7, "#6a6e74");
+      pixCircle(g, 15, 15, 6, "#d0d6dc");
+      R(g, "#ffffff", 12, 11, 3, 2);
+    }],
+    // Laboratory block: flat roof with vents and skylights
+    lab: [44, 26, (g, w, h) => {
+      R(g, "#5e6268", 0, 0, w, h);
+      R(g, "#a9adb3", 1, 1, w - 2, h - 3);
+      for (const [x, y] of [[5, 5], [13, 5], [5, 15]]) {
+        R(g, "#3a3e44", x, y, 5, 5);
+        R(g, "#6e747c", x + 1, y + 1, 3, 1);
+      }
+      R(g, "#4a6a80", 24, 5, 14, 5);
+      R(g, "#7fc8e0", 25, 6, 12, 3);
+      R(g, "#4a6a80", 24, 14, 14, 5);
+      R(g, "#7fc8e0", 25, 15, 12, 3);
+    }],
+  };
+  const finArt = {};
+  function finaleArt(name) {
+    if (!finArt[name]) {
+      const [w, h, paint] = FIN_PAINT[name];
+      finArt[name] = makeArt(w, h, paint);
+      if (name === "stack") {
+        finArt[name].chimney = { x: 0, y: 0 };
+        finArt[name].smoke = "#3a3836";
+      }
+    }
+    return finArt[name];
+  }
+
+  // Layouts: [structure, x, y from the center (negative is further ahead), bomb hits it takes]
+  const FINALES = {
+    1: {
+      name: "BLIMP DEPOT",
+      style: "hydro",
+      pad: "#9a978a",
+      parts: [["hangar", 128, -64, 3], ["moored", 62, 4, 1], ["moored", 194, 4, 1], ["moored", 128, 44, 1], ["gastank", 54, 76, 1], ["gastank", 202, 76, 1]],
+    },
+    2: {
+      name: "MUNITIONS FACTORY",
+      style: "munitions",
+      pad: "#5c544c",
+      parts: [
+        ["hall", 84, -72, 2], ["hall", 172, -72, 2],
+        ["stack", 60, -24, 1], ["stack", 128, -24, 1], ["stack", 196, -24, 1],
+        ["shells", 56, 28, 1], ["shells", 104, 28, 1], ["shells", 152, 28, 1], ["shells", 200, 28, 1],
+      ],
+    },
+    3: {
+      name: "RESEARCH STATION",
+      style: "tech",
+      pad: "#b4b2a8",
+      parts: [["coil", 128, -14, 3], ["dome", 62, -64, 2], ["dome", 194, -64, 2], ["mast", 36, 30, 1], ["mast", 220, 30, 1], ["lab", 84, 64, 1], ["lab", 172, 64, 1]],
+    },
+  };
+
+  function placeFinale(w, lvl) {
+    const g = w.g;
+    const f = FINALES[lvl];
+    const yc = Math.round(STRIP_H - FIN_D);
+    const top = yc - FIN_HALF;
+    const bot = yc + FIN_HALF;
+    // The ground: a worked pad inside a fence
+    R(g, f.pad, 14, top, W - 28, bot - top);
+    g.fillStyle = "rgba(0,0,0,0.12)";
+    for (let i = 0; i < 900; i++) g.fillRect(Math.round(rr(14, W - 14)), Math.round(rr(top, bot)), 1, 1);
+    if (f.style === "hydro") {
+      // A whitewashed landing circle
+      for (let i = 0; i < 120; i++) {
+        const a = (i / 120) * Math.PI * 2;
+        R(g, "#d8d4c4", Math.round(128 + Math.cos(a) * 54), Math.round(yc + 14 + Math.sin(a) * 40), 2, 2);
+      }
+    } else if (f.style === "munitions") {
+      // A railway siding with sleepers
+      for (let x = 14; x < W - 14; x++) {
+        if (x % 5 === 0) R(g, "#3e3022", x, yc + 62, 2, 9);
+        R(g, "#8a8a8a", x, yc + 63, 1, 1);
+        R(g, "#8a8a8a", x, yc + 69, 1, 1);
+      }
+    } else {
+      // Power cables from the coil out to the masts
+      for (const mx of [36, 220]) {
+        for (let k = 0; k <= 60; k++) {
+          const u = k / 60;
+          R(g, "#2e3036", Math.round(128 + (mx - 128) * u), Math.round(yc - 14 + 44 * u), 1, 1);
+        }
+      }
+    }
+    g.fillStyle = "#5a3a22";
+    for (let x = 14; x < W - 14; x += 3) {
+      g.fillRect(x, top, 1, 1);
+      g.fillRect(x, bot - 1, 1, 1);
+    }
+    for (let y = top; y < bot; y += 3) {
+      g.fillRect(14, y, 1, 1);
+      g.fillRect(W - 15, y, 1, 1);
+    }
+    const fin = { name: f.name, style: f.style, x: 128, y: yc, top, bottom: bot, parts: [], done: false, alarmed: false };
+    for (const [name, x, dy, hp] of f.parts) {
+      const art = finaleArt(name);
+      const iw = art.img.width;
+      const ih = art.img.height;
+      g.fillStyle = "rgba(20,20,16,0.35)";
+      g.fillRect(Math.round(x - iw / 2) + 3, Math.round(yc + dy - ih / 2) + 3, iw, ih);
+      fin.parts.push(addTarget(w, name, x, yc + dy, art, { finale: true, hp, maxHp: hp, dmg: 0 }));
+    }
+    // Two AA guns guard the gate
+    for (const x of [30, W - 30]) {
+      pixCircle(g, x + 1, bot - 14, 8, "rgba(52,38,24,0.5)");
+      addTarget(w, "aa", x, bot - 15, S.aa, { cd: rr(1, 2.5), aim: -Math.PI / 2, flash: 0 });
+    }
+    w.blocked.push({ x: 128, y: yc, hw: (W - 28) / 2, hh: FIN_HALF });
+    w.finale = fin;
   }
 
   function drawTreeOn(g, img, x, y) {
@@ -705,9 +999,14 @@
     };
   }
 
-  function startSortie() {
+  function startSortie(lvl) {
     Sfx.musicOff();
-    world =buildWorld(SEED !== null ? SEED : (Math.random() * 1e9) | 0);
+    level = lvl;
+    levelBannerT = 3;
+    snow = [];
+    world = buildWorld(SEED !== null ? SEED : (Math.random() * 1e9) | 0, level);
+    timers = [];
+    flashA = 0;
     time = 0;
     scroll = 0;
     score = 0;
@@ -722,7 +1021,7 @@
     bombsLeft = BOMB_LOAD;
     reload = 0;
     dropRequested = false;
-    wind = (8 + Math.random() * (WIND_MAX - 8)) * (Math.random() < 0.5 ? -1 : 1);
+    wind = windOn ? (8 + Math.random() * (windMax() - 8)) * (Math.random() < 0.5 ? -1 : 1) : 0;
     windTarget = wind;
     windTimer = 4 + Math.random() * 4;
     stats = { hits: 0, houses: 0, blimps: 0, bombs: 0, bombHits: 0 };
@@ -758,6 +1057,9 @@
     Sfx.end();
   }
 
+  // Survive a sortie to move on to the next level; get shot down and you fly the same one again
+  const nextLevel = () => (timeUp ? (level % LAST_LEVEL) + 1 : level);
+
   function pause() {
     state = "paused";
     Sfx.engineOff();
@@ -784,8 +1086,15 @@
         // The key press lets the browser start the music
         showOrders = true;
         Sfx.musicOn();
-      } else if (state === "title") startSortie(); // mission accepted
-      else if (state === "over" && overT > 1.6) startSortie();
+      } else if (state === "title") startSortie(level); // mission accepted
+      else if (state === "over" && overT > 1.6) startSortie(nextLevel());
+    } else if ((e.code === "ArrowLeft" || e.code === "ArrowRight") && state === "title" && showOrders) {
+      windOn = !windOn;
+      try {
+        localStorage.setItem(WIND_KEY, windOn ? "1" : "0");
+      } catch (err) {
+        // not saved
+      }
     } else if (e.code === "KeyM") {
       Sfx.toggleMute();
       soundMsgT = 1.2;
@@ -793,7 +1102,7 @@
       if (state === "playing") pause();
       else if (state === "paused") resume();
     } else if (e.code === "Space") {
-      if (state === "over" && overT > 1.6) startSortie();
+      if (state === "over" && overT > 1.6) startSortie(nextLevel());
       else if (state === "playing") dropRequested = true;
       else if (state === "paused") resume();
     }
@@ -1013,8 +1322,17 @@
     let gained = 0;
     let penalty = false;
     let big = isChain;
+    let damaged = false;
     for (const t of world.targets) {
       if (!t.alive || !hits(t, x, y, r)) continue;
+      // The biggest structures take more than one hit
+      if (t.hp > 1) {
+        t.hp--;
+        t.dmg++;
+        damaged = true;
+        addPopup(t.x, t.y - t.hh - 4, "HIT " + t.dmg + "/" + t.maxHp, "#c9c6b8");
+        continue;
+      }
       const pts = destroyTarget(t, mult, true);
       if (pts > 0) gained += pts;
       else if (pts < 0) penalty = true;
@@ -1031,12 +1349,13 @@
     }
     if (gained > 0) Sfx.hit(gained);
     if (penalty) Sfx.penalty();
-    return gained > 0;
+    return gained > 0 || damaged;
   }
 
   function destroyTarget(t, mult, scored) {
     t.alive = false;
-    t.burn = t.kind === "trench" ? 2 : 7;
+    t.burn = t.kind === "trench" ? 2 : t.finale ? 12 : 7;
+    if (t.finale) finaleDestroyed(t, scored);
     if (t.kind === "trench") {
       world.g.fillStyle = "#4b3a26";
       world.g.fillRect(t.x - 8, t.y - 3, 16, 6);
@@ -1059,8 +1378,23 @@
       addPopup(t.x, t.y - t.hh - 4, "+" + pts, "#f2d16b");
     }
     score += pts;
-    if (t.kind === "ammo") chains.push({ x: t.x, y: t.y, mult, t: 0.25 });
+    if (t.kind === "ammo" || t.kind === "shells") chains.push({ x: t.x, y: t.y, mult, t: 0.25 });
     return pts;
+  }
+
+  // A structure in the final target goes up; when the last one does, the whole complex goes with it
+  function finaleDestroyed(t, scored) {
+    finaleBlast(t.x, t.y, clamp(Math.max(t.hw, t.hh) / 14, 1, 1.6));
+    const f = world.finale;
+    if (f.done || f.parts.some((p) => p.alive)) return;
+    f.done = true;
+    if (scored) {
+      score += FINALE_BONUS;
+      popups.push({ x: f.x, y: f.y - 30, text: f.name + " DESTROYED! +" + FINALE_BONUS, color: "#9fe07a", life: 3 });
+      Sfx.hit(FINALE_BONUS);
+    }
+    later(0.5, () => finaleBlast(f.x, f.y, 2));
+    later(1.1, () => finaleBlast(f.x + rr(-40, 40), f.y + rr(-40, 40), 1.4));
   }
 
   // ============================================================
@@ -1093,7 +1427,7 @@
       if (state === "playing" && b.falling === 0 && plane.alive && !plane.entering && sy > 4 && sy < plane.y + 20) {
         b.cd -= dt;
         if (b.cd <= 0) {
-          b.cd = b.band === 0 ? rr(2.4, 3.6) : b.band === 1 ? rr(2.0, 3.2) : rr(1.7, 2.8);
+          b.cd = (b.band === 0 ? rr(2.4, 3.6) : b.band === 1 ? rr(2.0, 3.2) : rr(1.7, 2.8)) * LEVELS[level].flak;
           b.flash = 0.12;
           fireShell(b.x, b.y + 4, BLIMP_SHELL_T, false);
         }
@@ -1109,6 +1443,14 @@
       c.alarmed = true;
       Sfx.alarm();
       baseAlertT = 3;
+      alertText = ["ENEMY BASE AHEAD!"];
+    }
+    const f = world.finale;
+    if (!f.alarmed && f.bottom > vt && f.top < vt + H) {
+      f.alarmed = true;
+      Sfx.alarm();
+      baseAlertT = 3.5;
+      alertText = ["TARGET AHEAD!", f.name];
     }
   }
 
@@ -1136,7 +1478,7 @@
       if (sy < 10 || sy > plane.y - 40 || Math.abs(plane.x - t.x) > 110) continue;
       t.cd -= dt;
       if (t.cd <= 0 && Math.abs(turn) < 0.3) {
-        t.cd = rr(2.8, 4.2);
+        t.cd = rr(2.8, 4.2) * LEVELS[level].flak;
         t.flash = 0.12;
         const mx = t.x + Math.cos(t.aim) * 7;
         const my = t.y + Math.sin(t.aim) * 7;
@@ -1194,10 +1536,15 @@
   // World effects: trucks, wind, smoke, fire, popups, clouds
   // ============================================================
   function updateWind(dt) {
+    if (!windOn) {
+      wind = 0;
+      windTarget = 0;
+      return;
+    }
     windTimer -= dt;
     if (windTimer <= 0) {
       windTimer = 4 + Math.random() * 4;
-      windTarget = clamp(windTarget + (Math.random() * 28 - 14), -WIND_MAX, WIND_MAX);
+      windTarget = clamp(windTarget + (Math.random() * 28 - 14), -windMax(), windMax());
     }
     wind += (windTarget - wind) * Math.min(1, dt * 0.5);
   }
@@ -1219,10 +1566,91 @@
     particles.push({ kind: "fire", x: x + rr(-2, 2), y: y + rr(-2, 2), vx: wind * 0.3, vy: rr(-12, -4), life: rr(0.25, 0.5), max: 0.5, layer });
   }
 
-  function boom(x, y, r, layer) {
+  // ---- The final targets' explosions ----
+  function later(t, fn) {
+    timers.push({ t, fn });
+  }
+
+  function flash(color, a) {
+    flashColor = color;
+    flashA = Math.max(flashA, a);
+  }
+
+  function bolt(x, y, len, layer = 1) {
+    particles.push({ kind: "bolt", x, y, vx: 0, vy: 0, a: rr(0, Math.PI * 2), len, life: rr(0.15, 0.35), max: 0.35, layer, c: pick(["#bff6ff", "#ffffff", "#e0b0ff"]) });
+  }
+
+  // Hydrogen: a blinding flash and a huge fireball that billows upward, raining burning fabric
+  function hydrogenBlast(x, y, s) {
+    flash("#fff3c0", 0.35 * s);
+    boom(x, y, 22 * s, 0, "hydro");
+    for (let i = 0; i < 5; i++) later(0.06 + i * 0.09, () => boom(x + rr(-10, 10) * s, y - i * 6 * s, rr(12, 18) * s, 1, "hydro"));
+    for (let i = 0; i < 26 * s; i++) {
+      particles.push({ kind: "fire", x: x + rr(-14, 14) * s, y: y + rr(-10, 6) * s, vx: wind * 0.3 + rr(-18, 18), vy: rr(-45, -12), life: rr(0.6, 1.4), max: 1.4, layer: 1 });
+    }
+    later(0.3, () => {
+      for (let i = 0; i < 6; i++) smoke(x + rr(-12, 12) * s, y - rr(0, 24) * s, rr(5, 9) * s, 3, 1, "#2a2826");
+    });
+    Sfx.boom(true);
+    later(0.15, () => Sfx.boom(true));
+  }
+
+  // Munitions: the blast throws chunks of debris high into the air, and stored shells cook off after it
+  function munitionsBlast(x, y, s) {
+    flash("#ffd8a0", 0.2 * s);
+    boom(x, y, 18 * s, 0);
+    for (let i = 0; i < 32 * s; i++) {
+      const a = rr(0, Math.PI * 2);
+      const v = rr(20, 80);
+      const burning = Math.random() < 0.35;
+      particles.push({
+        kind: "chunk", x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, z: rr(0, 6), vz: rr(90, 190),
+        life: 4, max: 4, layer: 1, burning,
+        c: burning ? pick(["#ffb040", "#e08a3a"]) : pick(["#2e2216", "#5a4a3a", "#8a7a6a", "#c9a24a"]), s: Math.random() < 0.4 ? 3 : 2,
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      later(rr(0.2, 1.1), () => {
+        boom(x + rr(-20, 20) * s, y + rr(-16, 16) * s, rr(7, 11), 0);
+        Sfx.boom(false);
+      });
+    }
+    Sfx.boom(true);
+  }
+
+  // Research station: blasts in strange colors, flashing light and electric bolts crackling outward
+  function techBlast(x, y, s) {
+    const cols = ["#7fe0ff", "#ff7ad9", "#9dff7a"];
+    flash(pick(cols), 0.3 * s);
+    boom(x, y, 24 * s, 0, "tech");
+    for (let i = 0; i < 3; i++) {
+      later(0.1 + i * 0.15, () => {
+        boom(x + rr(-12, 12) * s, y + rr(-12, 12) * s, rr(8, 13) * s, 1, "tech");
+        flash(pick(cols), 0.15);
+      });
+    }
+    for (let i = 0; i < 12; i++) later(rr(0, 1.1), () => bolt(x, y, rr(30, 70) * s));
+    for (let i = 0; i < 18 * s; i++) {
+      particles.push({ kind: "spark", x, y, vx: rr(-60, 60), vy: rr(-60, 60), life: rr(0.4, 0.9), max: 0.9, layer: 1, c: pick(cols) });
+    }
+    later(0.4, () => {
+      for (let i = 0; i < 4; i++) smoke(x + rr(-10, 10) * s, y + rr(-10, 10) * s, rr(4, 7) * s, 2.4, 1, "#4a3a5a");
+    });
+    Sfx.boom(true);
+    Sfx.damage();
+  }
+
+  function finaleBlast(x, y, s) {
+    const style = world.finale.style;
+    if (style === "hydro") hydrogenBlast(x, y, s);
+    else if (style === "munitions") munitionsBlast(x, y, s);
+    else techBlast(x, y, s);
+  }
+
+  function boom(x, y, r, layer, pal = "fire") {
     // Smoke first, so the fireball draws on top of it
     for (let i = 0; i < 5; i++) smoke(x + rr(-r / 3, r / 3), y + rr(-r / 3, r / 3), r * 0.45, 2.2, layer, "#4a4642");
-    particles.push({ kind: "boom", x, y, vx: 0, vy: 0, r, life: 0.6, max: 0.6, layer });
+    particles.push({ kind: "boom", x, y, vx: 0, vy: 0, r, life: 0.6, max: 0.6, layer, pal });
     particles.push({ kind: "ring", x, y, vx: 0, vy: 0, r, life: 0.3, max: 0.3, layer });
     for (let i = 0; i < Math.round(r * 1.2); i++) {
       const a = rr(0, Math.PI * 2);
@@ -1268,6 +1696,21 @@
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.kind === "smoke") p.r += dt * 2;
+      if (p.kind === "chunk") {
+        // Debris arcs up and falls back, kicking up dust where it lands
+        p.z += p.vz * dt;
+        p.vz -= 240 * dt;
+        if (p.burning && Math.random() < dt * 12) particles.push({ kind: "fire", x: p.x, y: p.y - p.z, vx: 0, vy: 0, life: 0.3, max: 0.5, layer: 1 });
+        if (p.z <= 0 && p.vz < 0) {
+          p.life = 0;
+          smoke(p.x, p.y, 1.5, 0.8, 0, "#8a7a64");
+          if (Math.random() < 0.15) boom(p.x, p.y, 5, 0);
+        }
+      }
+      if (p.kind === "spark") {
+        p.vx *= 0.9;
+        p.vy *= 0.9;
+      }
       if (p.kind === "debris" || p.kind === "splash") {
         p.vx *= 0.92;
         p.vy *= 0.92;
@@ -1282,16 +1725,30 @@
       if (t.alive && t.art && t.art.chimney) {
         if (t.emit <= 0) {
           t.emit = rr(0.45, 0.8);
-          smoke(t.x + t.art.chimney.x, t.y + t.art.chimney.y, 1, 2.4, 0, "#b8b8b0");
+          smoke(t.x + t.art.chimney.x, t.y + t.art.chimney.y, t.art.smoke ? 2 : 1, 2.4, 0, t.art.smoke || "#b8b8b0");
+        }
+      } else if (t.alive && t.dmg) {
+        // A damaged structure smokes and flickers with fire
+        if (t.emit <= 0) {
+          t.emit = 0.15;
+          const fx = t.x + rr(-t.hw, t.hw) * 0.5;
+          const fy = t.y + rr(-t.hh, t.hh) * 0.5;
+          smoke(fx, fy, 2, 1.6, 0, "#3a3836");
+          if (Math.random() < 0.5) fire(fx, fy, 0);
         }
       } else if (!t.alive && t.burn > 0) {
         t.burn -= dt;
         if (t.emit <= 0) {
-          t.emit = 0.12;
-          fire(t.x, t.y, 0);
-          if (Math.random() < 0.4) smoke(t.x, t.y, 2, 1.8, 0, "#4a4842");
+          t.emit = t.finale ? 0.07 : 0.12;
+          const spread = t.finale ? 0.6 : 0;
+          const fx = t.x + rr(-t.hw, t.hw) * spread;
+          const fy = t.y + rr(-t.hh, t.hh) * spread;
+          fire(fx, fy, 0);
+          if (Math.random() < 0.4) smoke(fx, fy, t.finale ? 3 : 2, 1.8, 0, "#4a4842");
         }
       }
+      // The tesla coil crackles while it stands
+      if (t.alive && t.kind === "coil" && Math.random() < dt * 3) bolt(t.x, t.y, rr(8, 16), 0);
     }
 
     for (const c of chains) {
@@ -1303,11 +1760,39 @@
     }
     chains = chains.filter((c) => !c.done);
 
+    for (const tm of timers) {
+      tm.t -= dt;
+      if (tm.t <= 0) {
+        tm.done = true;
+        tm.fn();
+      }
+    }
+    timers = timers.filter((tm) => !tm.done);
+    if (flashA > 0) flashA = Math.max(0, flashA - dt * 2.5);
+
     for (const p of popups) {
       p.life -= dt;
       p.y -= 14 * dt;
     }
     popups = popups.filter((p) => p.life > 0);
+  }
+
+  // Snowflakes are closer to the camera than the ground, so they stream down the screen faster
+  function updateSnow(dt) {
+    while (snow.length < 90) {
+      const near = Math.random() < 0.25;
+      snow.push({ x: Math.random() * W, y: Math.random() * H, s: near ? 2 : 1, v: near ? 1.6 : rr(0.8, 1.2), ph: Math.random() * 6.3 });
+    }
+    for (const f of snow) {
+      f.y += SCROLL * 1.5 * f.v * dt;
+      f.x += (wind * 1.2 * f.v + Math.sin(animT * 2 + f.ph) * 6) * dt;
+      if (f.y > H) {
+        f.y -= H + 4;
+        f.x = Math.random() * W;
+      }
+      if (f.x < -2) f.x += W + 4;
+      else if (f.x > W + 2) f.x -= W + 4;
+    }
   }
 
   function updateClouds(dt) {
@@ -1334,7 +1819,9 @@
     if (soundMsgT > 0) soundMsgT -= dt;
     if (state === "paused") return;
     if (baseAlertT > 0) baseAlertT -= dt;
+    if (levelBannerT > 0) levelBannerT -= dt;
     updateClouds(dt);
+    if (isWinter()) updateSnow(dt);
     updateWind(dt);
     if (state === "title") {
       scroll += SCROLL * 0.5 * dt;
@@ -1408,8 +1895,9 @@
     const side = (p.vx * BOMB_INHERIT * (1 - Math.exp(-BOMB_SIDE_K * T))) / BOMB_SIDE_K;
     const x = Math.round(p.x + side);
     const y = Math.round(p.y - 4 - ahead);
-    ctx.globalAlpha = bombsLeft === 0 ? 0.35 : 0.85;
-    ctx.fillStyle = "#f2efe4";
+    // Pale on grass, dark on snow, bright yellow at dusk
+    ctx.globalAlpha = bombsLeft === 0 ? 0.35 : level === 1 ? 0.85 : 1;
+    ctx.fillStyle = level === 3 ? "#1b1b26" : level === 2 ? "#fff27a" : "#f2efe4";
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       ctx.fillRect(x + dx * 5 - (dx < 0 ? 0 : 2), y + dy * 5, 3, 1);
       ctx.fillRect(x + dx * 5, y + dy * 5 - (dy < 0 ? 0 : 2), 1, 3);
@@ -1419,7 +1907,7 @@
   }
 
   function drawFlags(vt) {
-    const len = 3 + Math.round((Math.abs(wind) / WIND_MAX) * 5);
+    const len = 3 + Math.round((Math.abs(wind) / windMax()) * 5);
     const dir = wind >= 0 ? 1 : -1;
     const wave = Math.floor(animT * 6) % 2;
     for (const f of world.flags) {
@@ -1457,6 +1945,46 @@
     }
   }
 
+  // Explosion colors: [flash, fireball, core, embers, ember core]
+  const BOOM_PAL = {
+    fire: ["#f2d16b", "#e08a3a", "#f2d16b", "#7c2a20", "#e08a3a"],
+    hydro: ["#fff6c0", "#ffb040", "#fff0a0", "#c03a20", "#ff8a3a"],
+    tech: ["#7fe0ff", "#c060ff", "#7fe0ff", "#3a6a8a", "#9dff7a"],
+  };
+
+  // An electric bolt: a jagged line, redrawn each frame so it flickers, sometimes with a fork
+  function drawBolt(x, y, a, len, color) {
+    const segs = 6;
+    let px = x;
+    let py = y;
+    const nx = -Math.sin(a);
+    const ny = Math.cos(a);
+    for (let i = 1; i <= segs; i++) {
+      const d = (len * i) / segs;
+      const j = i < segs ? rr(-4, 4) : 0;
+      const qx = x + Math.cos(a) * d + nx * j;
+      const qy = y + Math.sin(a) * d + ny * j;
+      pixLine(px + 1, py, qx + 1, qy, "#9fe8ff");
+      pixLine(px, py, qx, qy, color);
+      if (i === 3 && Math.random() < 0.5) pixLine(qx, qy, qx + Math.cos(a + 0.8) * len * 0.3, qy + Math.sin(a + 0.8) * len * 0.3, color);
+      px = qx;
+      py = qy;
+    }
+  }
+
+  // Blinking red lights on the radio masts
+  function drawFinaleFx(vt) {
+    for (const t of world.finale.parts) {
+      if (!t.alive || t.kind !== "mast") continue;
+      const y = Math.round(t.y - vt);
+      if (y < -20 || y > H + 20) continue;
+      if (Math.floor(animT * 2 + t.x / 40) % 2 === 0) {
+        ctx.fillStyle = "#ff3030";
+        ctx.fillRect(Math.round(t.x) - 1, y - 1, 2, 2);
+      }
+    }
+  }
+
   function drawParticles(vt, layer) {
     for (const p of particles) {
       if (p.layer !== layer) continue;
@@ -1467,17 +1995,28 @@
       if (p.kind === "boom") {
         const prog = 1 - k;
         const r = p.r * (prog < 0.2 ? prog / 0.2 : 1 - (prog - 0.2) * 0.6);
+        const c = BOOM_PAL[p.pal || "fire"];
         if (prog < 0.15) {
-          pixCircle(ctx, x, y, r, "#f2d16b");
+          pixCircle(ctx, x, y, r, c[0]);
           pixCircle(ctx, x, y, r * 0.6, "#ffffff");
         } else if (prog < 0.6) {
-          pixCircle(ctx, x, y, r, "#e08a3a");
-          pixCircle(ctx, x, y, r * 0.6, "#f2d16b");
+          pixCircle(ctx, x, y, r, c[1]);
+          pixCircle(ctx, x, y, r * 0.6, c[2]);
           if (prog < 0.4) pixCircle(ctx, x, y, r * 0.25, "#ffffff");
         } else {
-          pixCircle(ctx, x, y, r, "#7c2a20");
-          pixCircle(ctx, x, y, r * 0.5, "#e08a3a");
+          pixCircle(ctx, x, y, r, c[3]);
+          pixCircle(ctx, x, y, r * 0.5, c[4]);
         }
+      } else if (p.kind === "chunk") {
+        ctx.fillStyle = "rgba(20,20,16,0.45)";
+        ctx.fillRect(x, y, 2, 1);
+        ctx.fillStyle = p.c;
+        ctx.fillRect(x, Math.round(y - p.z), p.s, p.s);
+      } else if (p.kind === "spark") {
+        ctx.fillStyle = p.c;
+        ctx.fillRect(x, y, k > 0.5 ? 2 : 1, k > 0.5 ? 2 : 1);
+      } else if (p.kind === "bolt") {
+        drawBolt(x, y, p.a, p.len, p.c);
       } else if (p.kind === "ring") {
         // The shock wave: a pale ring racing out from the blast
         const ringR = p.r * (1 + (1 - k) * 1.2);
@@ -1648,6 +2187,108 @@
     }
   }
 
+  function drawSnow() {
+    ctx.fillStyle = "#f4f7fb";
+    ctx.globalAlpha = 0.85;
+    for (const f of snow) ctx.fillRect(Math.round(f.x), Math.round(f.y), f.s, f.s);
+    ctx.globalAlpha = 1;
+  }
+
+  // A soft pool of light: two chunky rings, added on top of the darkened scene
+  function glow(x, y, r, color, a) {
+    ctx.globalAlpha = Math.min(1, a);
+    pixCircle(ctx, x, y, r, color);
+    ctx.globalAlpha = Math.min(1, a * 1.5);
+    pixCircle(ctx, x, y, r * 0.5, color);
+  }
+
+  function searchlight(x, y, ang) {
+    ctx.fillStyle = "#fff6d8";
+    for (const [spread, a] of [[0.08, 0.07], [0.035, 0.08]]) {
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(ang - spread) * 170, y + Math.sin(ang - spread) * 170);
+      ctx.lineTo(x + Math.cos(ang + spread) * 170, y + Math.sin(ang + spread) * 170);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Dusk: darken the whole scene, then add back the lights of vehicles and weapons: headlights,
+  // searchlights, the plane's wingtip lights, fires, gun flashes, flak and explosions. Buildings stay dark
+  function drawDusk(vt) {
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = "#6e6490";
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    const flicker = () => 0.8 + Math.random() * 0.4;
+
+    for (const t of world.targets) {
+      if (t.y < vt - 40 || t.y > vt + H + 40) continue;
+      const y = t.y - vt;
+      if (!t.alive) {
+        if (t.burn > 0) glow(t.x, y, 11, "#e0703a", 0.2 * flicker());
+        continue;
+      }
+      if (t.kind === "aa") {
+        searchlight(t.x, y, t.aim + Math.sin(animT * 0.8 + t.x) * 0.12);
+        if (t.flash > 0) glow(t.x + Math.cos(t.aim) * 12, y + Math.sin(t.aim) * 12, 12, "#ffd27a", 0.5);
+      } else if (t.kind === "truck") {
+        const up = t.moving ? t.speed > 0 : t.dir > 0;
+        const dir = up ? -1 : 1;
+        const fy = y + dir * (t.hh + 1);
+        glow(t.x, fy + dir * 7, 6, "#fff0b0", 0.12);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#fff6c0";
+        ctx.fillRect(Math.round(t.x) - 2, Math.round(fy), 1, 1);
+        ctx.fillRect(Math.round(t.x) + 1, Math.round(fy), 1, 1);
+      }
+    }
+    for (const f of fires) {
+      const k = f.life / f.max;
+      glow(f.x, f.y - vt - 2, 6 + f.size * 2 * k, "#ff8a3a", 0.25 * k * flicker());
+    }
+    for (const p of particles) {
+      const k = p.life / p.max;
+      if (p.kind === "boom") glow(p.x, p.y - vt, p.r * 2.4, p.pal === "tech" ? "#9fe8ff" : "#ffb050", 0.4 * k);
+      else if (p.kind === "bolt") glow(p.x, p.y - vt, p.len * 0.6, "#9fe8ff", 0.25 * k);
+      else if (p.kind === "spark") glow(p.x, p.y - vt, 2, p.c, 0.3 * k);
+      else if (p.kind === "chunk" && p.burning) glow(p.x, p.y - vt - p.z, 3, "#ff8a3a", 0.35);
+      else if (p.kind === "fire") glow(p.x, p.y - vt, 3, "#ff8a3a", 0.15 * k);
+    }
+    for (const b of world.blimps) {
+      if (b.gone) continue;
+      if (b.flash > 0) glow(b.x, b.y - vt + 4, 9, "#ffd27a", 0.5);
+      if (b.falling > 0) glow(b.x, b.y - vt, 16, "#ff8a3a", 0.3 * flicker());
+    }
+    for (const f of flak) {
+      const a = f.t - f.T;
+      if (a < 0) {
+        const [px, py] = shellPos(f, f.t / f.T);
+        glow(px, py - vt, 4, "#ffb050", 0.35);
+      } else if (a < 0.3) glow(f.x, f.y - vt, 20, "#ffd27a", 0.45 * (1 - a / 0.3));
+    }
+    // Wingtip lights: red to port (left), green to starboard (right)
+    if (plane && !plane.crashed && state !== "title") {
+      const fr = planeFrame(plane);
+      const x0 = Math.round(plane.x) - fr.cx;
+      const x1 = x0 + fr.img.width - 1;
+      const py = Math.round(plane.y);
+      if (plane.alive) {
+        glow(x0, py, 1, "#ff3030", 0.3);
+        glow(x1, py, 1, "#30ff60", 0.3);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#ff4040";
+        ctx.fillRect(x0, py, 1, 1);
+        ctx.fillStyle = "#50ff70";
+        ctx.fillRect(x1, py, 1, 1);
+      } else glow(plane.x, plane.y, 10, "#ff8a3a", 0.35 * flicker());
+    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+  }
+
   function drawPopups(vt) {
     for (const p of popups) {
       if (p.life < 0.3 && Math.floor(p.life * 20) % 2 === 0) continue;
@@ -1662,7 +2303,7 @@
       return;
     }
     const dir = wind > 0 ? 1 : -1;
-    const half = 1 + Math.round((mag / WIND_MAX) * 8);
+    const half = 1 + Math.round((mag / windMax()) * 8);
     ctx.fillStyle = "#f2efe4";
     ctx.fillRect(cx - half, cy, half * 2 + 1, 1);
     const tip = cx + dir * half;
@@ -1679,6 +2320,7 @@
     const tStr = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
     const blink = left <= 5 && left > 0 && Math.floor(animT * 4) % 2 === 0;
     S.text(ctx, tStr, W / 2, 3, blink ? "#e0503c" : left <= 10 ? "#f2d16b" : "#f2efe4", { align: "center" });
+    S.text(ctx, "LEVEL " + level, 152, 3, "#c9c6b8");
     for (let i = 0; i < planesLeft; i++) ctx.drawImage(S.planeIcon, W - 13 - i * 12, 3);
     // Damage meter: a pip per hit the plane can still take, green at full strength, red on the last
     if (plane.alive && state !== "over") {
@@ -1758,7 +2400,7 @@
     S.text(ctx, "SKYRAIDER", W / 2, 18, "#f2d16b", { scale: 3, align: "center" });
     S.text(ctx, "V" + VERSION + "  -  WWI BOMBING SORTIE", W / 2, 43, "#f2efe4", { align: "center" });
 
-    const x = 16, y = 58, w = W - 32, h = 242;
+    const x = 16, y = 58, w = W - 32, h = 256;
     const INK = "#2b2418", FADED = "#5e5039", RED = "#a8322a";
     ctx.fillStyle = "rgba(16,18,26,0.45)";
     ctx.fillRect(x + 3, y + 3, w, h);
@@ -1792,7 +2434,7 @@
       "AMMO DUMPS, AA GUNS AND THE BRIDGE.",
       "SPARE THE VILLAGES: -100 A HOUSE.",
       "BOMBS DRIFT IN THE WIND.",
-      "90 SECONDS, 2 PLANES.",
+      "3 LEVELS: DAY, DUSK AND WINTER.",
     ].forEach((r, i) => ink(r, 144 + i * 10, FADED));
     rule(196);
     [
@@ -1806,8 +2448,19 @@
       S.text(ctx, v, x + 98, 202 + i * 10, INK, { shadow: false });
     });
     rule(254);
-    ink("IF YOU ACCEPT THIS MISSION,", 262);
-    if (Math.floor(animT * 2) % 2 === 0) ink("PRESS ENTER", 276, RED, { scale: 2 });
+    S.text(ctx, "WIND", x + 22, 260, RED, { shadow: false });
+    // ON or OFF between two little arrows, since the font has no < or >
+    const val = windOn ? "ON" : "OFF";
+    const vx = x + 106;
+    S.text(ctx, val, vx, 260, INK, { shadow: false });
+    ctx.fillStyle = RED;
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(vx - 6 + i, 263 - i, 1, 1 + i * 2);
+      ctx.fillRect(vx + S.textWidth(val) + 5 - i, 263 - i, 1, 1 + i * 2);
+    }
+    ink("LEFT/RIGHT TO CHANGE", 270, FADED);
+    ink("IF YOU ACCEPT THIS MISSION,", 284);
+    if (Math.floor(animT * 2) % 2 === 0) ink("PRESS ENTER", 296, RED, { scale: 2 });
 
     if (best > 0) S.text(ctx, "BEST " + best, W - 4, H - 10, "#f2d16b", { align: "right" });
   }
@@ -1818,10 +2471,19 @@
     S.text(ctx, "P OR SPACE TO RESUME", W / 2, 184, "#f2efe4", { align: "center" });
   }
 
+  // The final target's line in the summary: destroyed, or how many of its structures went down
+  function finaleRow() {
+    const f = world.finale;
+    const down = f.parts.filter((p) => !p.alive).length;
+    return [f.name, f.done ? "DESTROYED" : down + "/" + f.parts.length, f.done ? "#9fe07a" : "#f2efe4"];
+  }
+
   function drawOver() {
     if (overT < 1.2) return;
-    panel(24, 70, W - 48, 210);
-    S.text(ctx, timeUp ? "SORTIE COMPLETE" : "SHOT DOWN", W / 2, 82, timeUp ? "#f2d16b" : "#ff6a5a", { scale: 2, align: "center" });
+    panel(24, 70, W - 48, 214);
+    const won = timeUp && level === LAST_LEVEL;
+    S.text(ctx, won ? "CAMPAIGN WON" : timeUp ? "SORTIE COMPLETE" : "SHOT DOWN", W / 2, 82, timeUp ? "#f2d16b" : "#ff6a5a", { scale: 2, align: "center" });
+    S.text(ctx, "LEVEL " + level + ": " + LEVELS[level].name, W / 2, 99, "#c9c6b8", { align: "center" });
     const acc = stats.bombs ? Math.round((stats.bombHits / stats.bombs) * 100) : 0;
     const rows = [
       ["TARGETS HIT", String(stats.hits), "#f2efe4"],
@@ -1830,18 +2492,21 @@
       ["BOMBS DROPPED", String(stats.bombs), "#f2efe4"],
       ["ACCURACY", acc + "%", "#f2efe4"],
       ["PLANE BONUS", "+" + planeBonus, "#f2efe4"],
+      finaleRow(),
     ];
     rows.forEach(([label, value, color], i) => {
-      S.text(ctx, label, 38, 108 + i * 12, "#c9c6b8");
-      S.text(ctx, value, W - 38, 108 + i * 12, color, { align: "right" });
+      S.text(ctx, label, 38, 110 + i * 11, "#c9c6b8");
+      S.text(ctx, value, W - 38, 110 + i * 11, color, { align: "right" });
     });
-    S.text(ctx, "SCORE", W / 2, 186, "#c9c6b8", { align: "center" });
-    S.text(ctx, String(score), W / 2, 198, "#f2d16b", { scale: 3, align: "center" });
-    S.text(ctx, newBest ? "NEW BEST!" : "BEST " + best, W / 2, 226, newBest ? "#9fe07a" : "#c9c6b8", { align: "center" });
+    S.text(ctx, "SCORE", W / 2, 190, "#c9c6b8", { align: "center" });
+    S.text(ctx, String(score), W / 2, 202, "#f2d16b", { scale: 3, align: "center" });
+    S.text(ctx, newBest ? "NEW BEST!" : "BEST " + best, W / 2, 228, newBest ? "#9fe07a" : "#c9c6b8", { align: "center" });
     const rank = rankFor(score);
-    S.text(ctx, "AWARDED THE RANK OF", W / 2, 238, "#c9c6b8", { align: "center" });
-    S.text(ctx, rank.name, W / 2, 248, rank.color, { align: "center" });
-    if (overT > 1.6 && Math.floor(animT * 2) % 2 === 0) S.text(ctx, "SPACE TO FLY AGAIN", W / 2, 264, "#ffffff", { align: "center" });
+    S.text(ctx, "AWARDED THE RANK OF", W / 2, 240, "#c9c6b8", { align: "center" });
+    S.text(ctx, rank.name, W / 2, 250, rank.color, { align: "center" });
+    const next = nextLevel();
+    const prompt = !timeUp ? "SPACE TO TRY AGAIN" : won ? "SPACE TO FLY LEVEL 1 AGAIN" : "ENTER FOR LEVEL " + next + ": " + LEVELS[next].name;
+    if (overT > 1.6 && Math.floor(animT * 2) % 2 === 0) S.text(ctx, prompt, W / 2, 268, "#ffffff", { align: "center" });
   }
 
   function draw() {
@@ -1851,18 +2516,18 @@
     drawTargets(vt);
     drawAAGuns(vt);
     drawFlags(vt);
+    drawFinaleFx(vt);
     drawFires(vt);
     drawParticles(vt, 0);
     drawClouds(true);
     if (state === "title") {
-      const demoPlane = { x: W / 2, y: PLANE_Y + 30, alt: ALT, bank: 0, prop: animT * 30, alive: true, invuln: 0, crashed: false };
+      const demoPlane = { x: W / 2, y: PLANE_Y + 44, alt: ALT, bank: 0, prop: animT * 30, alive: true, invuln: 0, crashed: false };
       drawShadows(vt);
       drawPlaneShadow(demoPlane);
       drawBlimps(vt);
       drawPlane(demoPlane);
     } else {
       drawShadows(vt);
-      drawBombSight();
       drawBombs(vt);
       drawPlane(plane);
       drawBlimps(vt);
@@ -1870,12 +2535,25 @@
     }
     drawParticles(vt, 1);
     drawClouds(false);
+    if (isDusk()) drawDusk(vt);
+    if (isWinter()) drawSnow();
+    if (state !== "title") drawBombSight();
+    if (flashA > 0) {
+      ctx.globalAlpha = flashA;
+      ctx.fillStyle = flashColor;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
     drawPopups(vt);
     if (state === "title") drawTitle();
     else {
       drawHud();
+      if (levelBannerT > 0 && state === "playing") {
+        S.text(ctx, "LEVEL " + level, W / 2, 120, "#f2d16b", { scale: 3, align: "center" });
+        S.text(ctx, LEVELS[level].name, W / 2, 146, "#f2efe4", { scale: 2, align: "center" });
+      }
       if (baseAlertT > 0 && state === "playing" && Math.floor(baseAlertT * 4) % 2 === 1) {
-        S.text(ctx, "ENEMY BASE AHEAD!", W / 2, 46, "#e0503c", { scale: 2, align: "center" });
+        alertText.forEach((line, i) => S.text(ctx, line, W / 2, 46 + i * 18, "#e0503c", { scale: 2, align: "center" }));
       }
       if (state === "paused") drawPaused();
       if (state === "over") drawOver();
@@ -1900,12 +2578,12 @@
   wind = 12;
   windTarget = 12;
   windTimer = 5;
-  if (AUTOSTART) startSortie();
+  if (AUTOSTART) startSortie(START_LEVEL);
   if (SIM) {
     for (let i = 0; i < SIM * 60; i++) update(1 / 60);
     const kinds = {};
     for (const t of world.targets) kinds[t.kind] = (kinds[t.kind] || "") + (t.alive ? "+" : "x");
-    if (stats) document.title = JSON.stringify({ score, time: +time.toFixed(1), planesLeft, hp: plane.hp, ...stats, inAir: bombs.length, shells: flak.filter((f) => f.t < f.T).length, alarms: world.camps.filter((c) => c.alarmed).length, siren: Sfx.sirenPlaying(), kinds });
+    if (stats) document.title = JSON.stringify({ level, finale: finaleRow()[1], score, time: +time.toFixed(1), planesLeft, hp: plane.hp, ...stats, inAir: bombs.length, shells: flak.filter((f) => f.t < f.T).length, alarms: world.camps.filter((c) => c.alarmed).length, siren: Sfx.sirenPlaying(), kinds });
   }
   requestAnimationFrame(frame);
 })();
