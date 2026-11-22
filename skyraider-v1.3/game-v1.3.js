@@ -27,7 +27,7 @@
   const TAIL = 150; // ground past the end, for the fly-off
   const STRIP_H = TRAVEL + H + TAIL;
   const PLANE_Y = 300; // where each plane starts on screen
-  const PLANE_Y_MIN = 110; // furthest forward the plane can fly
+  const PLANE_Y_MIN = 70; // furthest forward the plane can fly
   const PLANE_Y_MAX = 340; // and furthest back
   const PLANES_PER_SORTIE = 2;
   const PLANE_HITS = 2; // flak hits a plane takes before it goes down
@@ -43,6 +43,7 @@
   const WIND_PUSH = 0.15; // how much the wind nudges the plane
   const BOMB_LOAD = 5; // bombs per load, dropped as fast as Space is pressed
   const BOMB_RELOAD = 3; // seconds after the last drop until the load is full again
+  const FAST_RELOAD = 1.2; // and while the final target is on screen
   const FALL_T = 1.4; // seconds a bomb takes to reach the ground
   const BOMB_DRAG = 0.25; // bombs slowly lose the plane's forward speed
   const BOMB_SIDE_K = 1.3; // how fast a bomb picks up the wind
@@ -84,11 +85,17 @@
   const POINTS = {
     trench: 25, truck: 50, tent: 75, gun: 100, aa: 125, ammo: 150, bridge: 200, winch: 250, house: -100,
     // the final targets
-    hangar: 400, moored: 250, gastank: 200, hall: 300, stack: 150, shells: 120, dome: 300, mast: 200, coil: 400, lab: 200,
+    airshipL: 300, airshipM: 250, airshipS: 200, gastank: 200, gasworks: 200, cylinders: 100, tanker: 100,
+    hall: 300, stack: 150, shells: 120, wagon: 120, loco: 200, cordite: 150,
+    dome: 300, mast: 200, lab: 200, transformer: 200, capbank: 200, vatG: 150, vatP: 150, column: 150,
+    // each level's primary target
+    zepshed: 800, foundry: 800, tesla: 800,
   };
   const FIN_D = 3470; // the final target's center, as distance from the start
-  const FIN_HALF = 115; // half its depth
+  const FIN_HALF = 140; // half its depth
   const FINALE_BONUS = 1000; // for destroying every structure in it
+  const FIN_HITS = 2; // bomb hits each final-target structure takes
+  const PRIMARY_HITS = 3; // and the primary target
 
   // Award levels by final score: the highest rank whose minimum the score beats
   const RANKS = [
@@ -205,6 +212,12 @@
   const viewTop = () => STRIP_H - H - scroll;
   const toStrip = (screenY) => screenY + viewTop();
   const windMax = () => WIND_MAX * LEVELS[level].wind;
+  const finaleOnScreen = () => {
+    const f = world && world.finale;
+    return !!f && state === "playing" && f.bottom > viewTop() && f.top < viewTop() + H;
+  };
+  // Bombs reload faster while the final target is on screen
+  const reloadTime = () => (finaleOnScreen() ? FAST_RELOAD : BOMB_RELOAD);
   const isDusk = () => level === 2 && state !== "title";
   const isWinter = () => level === 3 && state !== "title";
   const heightOf = (alt) => 0.35 + 0.65 * alt;
@@ -686,17 +699,71 @@
     g.fillRect(x, y, w, h);
   };
 
-  // Each structure is painted in code onto its own canvas, with a charred copy for when it's destroyed
-  function makeArt(w, h, paint) {
-    const img = document.createElement("canvas");
-    img.width = w;
-    img.height = h;
-    paint(img.getContext("2d"), w, h);
+  // A battered copy of a picture: scorch marks and cracks, then holes and embers at level 2
+  function degrade(src, level) {
+    const w = src.width;
+    const h = src.height;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-atop"; // mark only the structure, not the clear corners
+    const n = Math.max(2, Math.round((w * h) / (level === 1 ? 260 : 110)));
+    for (let i = 0; i < n; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      const r = 1 + Math.random() * (level === 1 ? 3 : 5);
+      g.globalAlpha = 0.55 + Math.random() * 0.35;
+      pixCircle(g, x, y, r, "#1e1812");
+      if (Math.random() < 0.5) pixCircle(g, x - 1, y - 1, r * 0.4, "#3a2a1c");
+    }
+    g.globalAlpha = 0.8;
+    g.fillStyle = "#14100c";
+    for (let i = 0; i < level * 3; i++) {
+      let x = Math.random() * w;
+      let y = Math.random() * h;
+      const a = Math.random() * Math.PI * 2;
+      for (let k = 0; k < 8 + level * 4; k++) {
+        g.fillRect(Math.round(x), Math.round(y), 1, 1);
+        x += Math.cos(a) + (Math.random() - 0.5);
+        y += Math.sin(a) + (Math.random() - 0.5);
+      }
+    }
+    g.globalAlpha = 1;
+    if (level === 2) {
+      g.fillStyle = "#e0703a";
+      for (let i = 0; i < Math.max(3, (w * h) / 150); i++) g.fillRect(Math.round(Math.random() * w), Math.round(Math.random() * h), 1, 1);
+    }
+    g.globalCompositeOperation = "source-over";
+    if (level === 2) {
+      const d = g.getImageData(0, 0, w, h);
+      const a = d.data;
+      for (let i = 0; i < a.length; i += 4) if (a[i + 3] && Math.random() < 0.06) a[i + 3] = 0;
+      g.putImageData(d, 0, 0);
+    }
+    return c;
+  }
+
+  // Each structure is painted in code onto its own canvas, with a picture for each stage of damage
+  // (stages[0] intact, [1] after one hit, [2] after two) and a charred copy for when it's destroyed.
+  // A primary target's first-hit picture is painted separately (paint2), to reveal what's inside
+  function makeArt(w, h, paint, paint2) {
+    const canvas = (fn) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      fn(c.getContext("2d"), w, h);
+      return c;
+    };
+    const img = canvas(paint);
+    const hit1 = paint2 ? canvas(paint2) : degrade(img, 1);
+    const hit2 = degrade(hit1, 2);
     const burnt = document.createElement("canvas");
     burnt.width = w;
     burnt.height = h;
     const g = burnt.getContext("2d");
-    g.drawImage(img, 0, 0);
+    g.drawImage(hit2, 0, 0);
     const d = g.getImageData(0, 0, w, h);
     const a = d.data;
     for (let i = 0; i < a.length; i += 4) {
@@ -708,12 +775,14 @@
       if (Math.random() < 0.08) a[i + 3] = 0; // holes burnt through
     }
     g.putImageData(d, 0, 0);
-    return { img, burnt };
+    return { img, stages: [img, hit1, hit2], burnt };
   }
 
+  const FOUNDRY_VENTS = [10, 21, 32]; // rows of the foundry's roof vents, which glow
   const FIN_PAINT = {
-    // Airship shed: a long curved roof, lit along the top, with open doors at both ends
-    hangar: [72, 36, (g, w, h) => {
+    // ---- Primary targets: [width, height, intact, after the first hit] ----
+    // Zeppelin shed: a big hangar with skylights; the first hit tears the roof off to show the airship inside
+    zepshed: [84, 42, (g, w, h) => {
       for (let y = 0; y < h; y++) {
         const k = y / (h - 1);
         R(g, k < 0.2 ? "#a7b3a0" : k < 0.55 ? "#8c9988" : k < 0.85 ? "#727f6f" : "#59644f", 0, y, w, 1);
@@ -722,19 +791,189 @@
       R(g, "#3e463b", 0, 0, w, 1);
       R(g, "#3e463b", 0, h - 1, w, 1);
       R(g, "#c9c6b8", 10, 2, w - 20, 1);
+      R(g, "#b8d0d8", 16, 9, w - 32, 2);
+      R(g, "#b8d0d8", 16, h - 13, w - 32, 2);
       R(g, "#1e2220", 0, 4, 3, h - 8);
       R(g, "#1e2220", w - 3, 4, 3, h - 8);
+    }, (g, w, h) => {
+      R(g, "#2a2824", 0, 0, w, h);
+      R(g, "#59644f", 0, 0, w, 3);
+      R(g, "#59644f", 0, h - 3, w, 3);
+      // Torn roof sheets hanging along the walls
+      for (let x = 0; x < w; x += 3) {
+        R(g, "#8c9988", x, 3, 3, 2 + ((x * 7) % 5));
+        const b = 1 + ((x * 5) % 4);
+        R(g, "#727f6f", x, h - 3 - b, 3, b);
+      }
+      // The zeppelin: a long silver hull with ribs, a red nose band and a gondola
+      const cx = w / 2;
+      const cy = h / 2;
+      const rx = w / 2 - 6;
+      const ry = h / 2 - 8;
+      for (let y = -ry; y <= ry; y++) {
+        const half = Math.round(rx * Math.sqrt(1 - (y / ry) ** 2));
+        const k = (y + ry) / (2 * ry);
+        R(g, k < 0.3 ? "#e6e2d6" : k < 0.7 ? "#c8c4b8" : "#9a968c", cx - half, cy + y, half * 2, 1);
+      }
+      for (let x = cx - rx + 6; x < cx + rx - 4; x += 6) {
+        const half = Math.round(ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2)));
+        R(g, "rgba(90,86,78,0.6)", x, cy - half, 1, half * 2);
+      }
+      R(g, "#b8402e", cx - rx + 8, cy - ry + 3, 2, ry * 2 - 6);
+      R(g, "#3a3a36", cx - 6, cy + ry - 2, 12, 3);
     }],
-    // An airship lying on the field, nose tied to a mooring mast
-    moored: [40, 15, (g, w, h) => {
-      g.save();
-      g.translate(8 + 16, h / 2);
-      g.rotate(-Math.PI / 2);
-      g.drawImage(S.blimp, -7, -16);
-      g.restore();
-      R(g, "#2e2e2e", 1, 5, 5, 5);
-      R(g, "#8a8a8a", 2, 6, 3, 3);
-      R(g, "#2e2e2e", 5, 7, 4, 1);
+    // Shell foundry: brick walls and an iron roof with glowing vents; the first hit blows the roof
+    // off to show the furnace and racks of finished shells
+    foundry: [64, 44, (g, w, h) => {
+      R(g, "#3a2018", 0, 0, w, h);
+      R(g, "#6e6a66", 2, 2, w - 4, h - 4);
+      for (let y = 3; y < h - 3; y += 2) R(g, "#7c7874", 2, y, w - 4, 1);
+      R(g, "#9a9690", 2, 2, w - 4, 1);
+      for (const y of FOUNDRY_VENTS) R(g, "#1b1410", 8, y, w - 16, 3);
+    }, (g, w, h) => {
+      R(g, "#3a2018", 0, 0, w, h);
+      R(g, "#241812", 2, 2, w - 4, h - 4);
+      for (let x = 2; x < w - 2; x += 3) R(g, "#6e6a66", x, 2, 3, 1 + ((x * 7) % 4));
+      for (let y = 8; y < h - 6; y += 5) {
+        for (const x0 of [5, w - 14]) {
+          for (let k = 0; k < 3; k++) {
+            R(g, "#c9a24a", x0 + k * 3, y, 2, 3);
+            R(g, "#f0d880", x0 + k * 3, y, 1, 1);
+          }
+        }
+      }
+      pixCircle(g, w / 2, h / 2, 11, "#5a2a1c");
+      pixCircle(g, w / 2, h / 2, 9, "#8a3f2c");
+      pixCircle(g, w / 2, h / 2, 7, "#e0601e");
+    }],
+    // Tesla tower: a big coil of copper windings; the first hit smashes the windings and bares the glowing core
+    tesla: [40, 40, (g) => {
+      pixCircle(g, 20, 20, 19, "#2e3036");
+      pixCircle(g, 20, 20, 18, "#5a3a20");
+      pixCircle(g, 20, 20, 17, "#c87a3a");
+      pixCircle(g, 20, 20, 15, "#8a4a22");
+      pixCircle(g, 20, 20, 14, "#e8a060");
+      pixCircle(g, 20, 20, 11, "#8a4a22");
+      pixCircle(g, 20, 20, 10, "#c87a3a");
+      pixCircle(g, 20, 20, 7, "#6a6e74");
+      pixCircle(g, 20, 20, 6, "#d0d6dc");
+      R(g, "#ffffff", 16, 15, 4, 2);
+    }, (g) => {
+      pixCircle(g, 20, 20, 19, "#2e3036");
+      pixCircle(g, 20, 20, 18, "#4a3020");
+      for (let i = 0; i < 60; i++) {
+        const a = (i / 60) * Math.PI * 2;
+        if (Math.sin(a * 3) > 0.5) continue; // gaps where the windings broke
+        R(g, "#c87a3a", Math.round(20 + Math.cos(a) * 16), Math.round(20 + Math.sin(a) * 16), 2, 2);
+        R(g, "#e8a060", Math.round(20 + Math.cos(a) * 13), Math.round(20 + Math.sin(a) * 13), 2, 2);
+      }
+      pixCircle(g, 20, 20, 9, "#1b1b26");
+    }],
+    // ---- Blimp depot ----
+    // Moored airships in three sizes, each nose-tied to a mooring mast
+    airshipL: [60, 20, (g, w, h) => airship(g, w, h)],
+    airshipM: [46, 16, (g, w, h) => airship(g, w, h)],
+    airshipS: [32, 12, (g, w, h) => airship(g, w, h)],
+    // Hydrogen gasworks: a brick generator house with a ridged roof, vents and pipe stubs
+    gasworks: [40, 26, (g, w, h) => {
+      R(g, "#4a2a20", 0, 0, w, h);
+      R(g, "#7a4a3a", 1, 1, w - 2, h - 3);
+      R(g, "#94604c", 1, 1, w - 2, 2);
+      R(g, "#5a3428", 1, h / 2 - 1, w - 2, 2);
+      for (const x of [7, 17, 27]) {
+        R(g, "#2a1a14", x, 5, 4, 4);
+        R(g, "#2a1a14", x, h - 10, 4, 4);
+      }
+      R(g, "#8a9098", w - 2, 6, 2, 3);
+      R(g, "#8a9098", w - 2, h - 10, 2, 3);
+    }],
+    // A rack of hydrogen cylinders with red valve caps
+    cylinders: [18, 14, (g, w, h) => {
+      R(g, "#4e3a24", 0, 0, w, h);
+      for (const y of [4, 10]) {
+        for (let x = 3; x < w; x += 4) {
+          pixCircle(g, x, y, 2, "#5a6068");
+          pixCircle(g, x, y, 1, "#a4aab2");
+          R(g, "#c03a2a", x, y - 1, 1, 1);
+        }
+      }
+    }],
+    // Fuel bowser: a cab and a rounded tank on wheels
+    tanker: [24, 10, (g, w, h) => {
+      R(g, "#1e1e1a", 1, 0, 3, 1);
+      R(g, "#1e1e1a", 1, h - 1, 3, 1);
+      R(g, "#1e1e1a", w - 7, 0, 5, 1);
+      R(g, "#1e1e1a", w - 7, h - 1, 5, 1);
+      R(g, "#3d5a2c", 0, 2, 7, h - 4);
+      R(g, "#5a7a40", 1, 3, 4, 2);
+      R(g, "#5a5e64", 8, 1, w - 8, h - 2);
+      R(g, "#9aa0a8", 9, 2, w - 10, 2);
+      R(g, "#c03a2a", 15, 1, 2, h - 2);
+    }],
+    // ---- Munitions factory ----
+    // A goods wagon: a boxcar with a curved roof
+    wagon: [30, 12, (g, w, h) => {
+      R(g, "#2a1a14", 0, 0, w, h);
+      R(g, "#7a3a28", 1, 1, w - 2, h - 2);
+      R(g, "#9a5a40", 1, 1, w - 2, 2);
+      R(g, "#5a2a1c", 1, h - 3, w - 2, 2);
+      R(g, "#c9b89a", 13, 3, 4, 2);
+    }],
+    // A tank engine: black boiler, red-roofed cab, chimney at the front (left)
+    loco: [36, 12, (g, w, h) => {
+      R(g, "#141414", 0, 1, w, h - 2);
+      R(g, "#2e2e30", 2, 2, w - 12, h - 4);
+      R(g, "#4a4a4e", 2, 3, w - 12, 1);
+      for (let x = 8; x < w - 12; x += 6) R(g, "#8a7a3a", x, 2, 1, h - 4);
+      R(g, "#5a1a14", w - 10, 0, 10, h);
+      R(g, "#8a2a20", w - 9, 1, 8, 3);
+      pixCircle(g, 5, h / 2, 2, "#0a0a0a");
+      R(g, "#fff0b0", 0, h / 2 - 1, 1, 2);
+    }],
+    // Cordite store: a squat olive tank with a yellow hazard band and a hatch
+    cordite: [18, 18, (g) => {
+      pixCircle(g, 9, 9, 8, "#3a3e2a");
+      pixCircle(g, 9, 9, 7, "#6a6e4a");
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        R(g, i % 4 < 2 ? "#e0c040" : "#1b1b1b", Math.round(9 + Math.cos(a) * 6), Math.round(9 + Math.sin(a) * 6), 1, 1);
+      }
+      pixCircle(g, 9, 9, 3, "#4a4e36");
+      R(g, "#8a8e6a", 7, 7, 2, 1);
+    }],
+    // ---- Research station ----
+    // Transformer: a cooling-finned grey tank with three white insulators
+    transformer: [22, 18, (g, w, h) => {
+      R(g, "#3a3e44", 0, 0, w, h);
+      R(g, "#7a8088", 1, 1, w - 2, h - 2);
+      for (let x = 2; x < w - 2; x += 2) R(g, "#5e646c", x, 7, 1, h - 8);
+      for (const x of [5, 11, 17]) {
+        pixCircle(g, x, 4, 2, "#e8e8e0");
+        R(g, "#9a9a90", x, 4, 1, 1);
+      }
+      R(g, "#e0c040", w - 5, h - 4, 3, 2);
+    }],
+    // Capacitor bank: rows of blue-grey cells with white terminals in a steel frame
+    capbank: [30, 16, (g, w, h) => {
+      R(g, "#2e3036", 0, 0, w, h);
+      R(g, "#4a4e56", 1, 1, w - 2, h - 2);
+      for (const y of [4, 11]) {
+        for (let x = 4; x < w - 2; x += 5) {
+          pixCircle(g, x, y, 2, "#5a6a8a");
+          R(g, "#e8e8e0", x, y - 1, 1, 1);
+        }
+      }
+    }],
+    // Chemical vats, open to the sky: green and purple brews that bubble
+    vatG: [22, 22, (g) => vat(g, "#3aa03a", "#7ae05a")],
+    vatP: [22, 22, (g) => vat(g, "#7a30b0", "#c070ff")],
+    // Distillation column seen from above: a copper tower with a walkway ring
+    column: [14, 14, (g) => {
+      pixCircle(g, 7, 7, 6, "#3a3e44");
+      pixCircle(g, 7, 7, 5, "#8a9098");
+      pixCircle(g, 7, 7, 4, "#b07a3a");
+      pixCircle(g, 7, 7, 2, "#e0a060");
+      R(g, "#ffffff", 5, 5, 1, 1);
     }],
     // Hydrogen gas holder: a round tank with a red warning band
     gastank: [26, 26, (g) => {
@@ -802,16 +1041,6 @@
       }
       R(g, "#c8ccd2", 6, 6, 4, 4);
     }],
-    // Tesla coil: copper windings around a silver top-load
-    coil: [30, 30, (g) => {
-      pixCircle(g, 15, 15, 14, "#5a3a20");
-      pixCircle(g, 15, 15, 13, "#c87a3a");
-      pixCircle(g, 15, 15, 11, "#8a4a22");
-      pixCircle(g, 15, 15, 10, "#e8a060");
-      pixCircle(g, 15, 15, 7, "#6a6e74");
-      pixCircle(g, 15, 15, 6, "#d0d6dc");
-      R(g, "#ffffff", 12, 11, 3, 2);
-    }],
     // Laboratory block: flat roof with vents and skylights
     lab: [44, 26, (g, w, h) => {
       R(g, "#5e6268", 0, 0, w, h);
@@ -829,41 +1058,91 @@
   const finArt = {};
   function finaleArt(name) {
     if (!finArt[name]) {
-      const [w, h, paint] = FIN_PAINT[name];
-      finArt[name] = makeArt(w, h, paint);
+      const [w, h, paint, paint2] = FIN_PAINT[name];
+      finArt[name] = makeArt(w, h, paint, paint2);
       if (name === "stack") {
         finArt[name].chimney = { x: 0, y: 0 };
         finArt[name].smoke = "#3a3836";
+      } else if (name === "loco") {
+        finArt[name].chimney = { x: -13, y: 0 };
+        finArt[name].smoke = "#6a6a6a";
       }
     }
     return finArt[name];
   }
 
-  // Layouts: [structure, x, y from the center (negative is further ahead), bomb hits it takes]
+  // Layouts: [structure, x, y from the center (negative is further ahead), primary?]
   const FINALES = {
     1: {
       name: "BLIMP DEPOT",
       style: "hydro",
       pad: "#9a978a",
-      parts: [["hangar", 128, -64, 3], ["moored", 62, 4, 1], ["moored", 194, 4, 1], ["moored", 128, 44, 1], ["gastank", 54, 76, 1], ["gastank", 202, 76, 1]],
+      parts: [
+        ["zepshed", 128, -96, true],
+        ["airshipL", 70, -34], ["airshipM", 192, -44], ["airshipS", 190, -2], ["airshipM", 84, 10],
+        ["gastank", 40, 62], ["gastank", 86, 62], ["gasworks", 150, 62], ["cylinders", 204, 52], ["cylinders", 204, 74],
+        ["tanker", 66, 104], ["tanker", 116, 104],
+      ],
     },
     2: {
       name: "MUNITIONS FACTORY",
       style: "munitions",
       pad: "#5c544c",
       parts: [
-        ["hall", 84, -72, 2], ["hall", 172, -72, 2],
-        ["stack", 60, -24, 1], ["stack", 128, -24, 1], ["stack", 196, -24, 1],
-        ["shells", 56, 28, 1], ["shells", 104, 28, 1], ["shells", 152, 28, 1], ["shells", 200, 28, 1],
+        ["foundry", 128, -100, true],
+        ["stack", 36, -112], ["stack", 220, -112], ["stack", 36, -70], ["stack", 220, -70], ["stack", 128, -20],
+        ["hall", 66, -20], ["hall", 190, -20],
+        ["shells", 56, 22], ["shells", 104, 22], ["shells", 152, 22], ["shells", 200, 22],
+        ["wagon", 40, 54], ["wagon", 74, 54], ["wagon", 108, 54], ["loco", 148, 54],
+        ["cordite", 60, 98], ["cordite", 84, 98], ["cordite", 186, 112],
       ],
     },
     3: {
       name: "RESEARCH STATION",
       style: "tech",
       pad: "#b4b2a8",
-      parts: [["coil", 128, -14, 3], ["dome", 62, -64, 2], ["dome", 194, -64, 2], ["mast", 36, 30, 1], ["mast", 220, 30, 1], ["lab", 84, 64, 1], ["lab", 172, 64, 1]],
+      parts: [
+        ["tesla", 128, -40, true],
+        ["dome", 50, -104], ["dome", 206, -104], ["mast", 36, -40], ["mast", 220, -40],
+        ["transformer", 86, 12], ["transformer", 170, 12], ["capbank", 128, 20],
+        ["vatG", 44, 70], ["vatP", 76, 70], ["vatG", 60, 104], ["column", 104, 64], ["cylinders", 226, 70],
+        ["lab", 178, 70], ["lab", 128, 108],
+      ],
     },
   };
+
+  // A moored airship lying on the field, nose (left) tied to a mooring mast
+  function airship(g, w, h) {
+    const cx = 8 + (w - 8) / 2;
+    const cy = h / 2;
+    const rx = (w - 9) / 2;
+    const ry = h / 2 - 1;
+    R(g, "#6e6a60", w - 7, 0, 5, 2);
+    R(g, "#6e6a60", w - 7, h - 2, 5, 2);
+    for (let y = -ry; y <= ry; y++) {
+      const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y / ry) ** 2)));
+      const k = (y + ry) / (2 * ry);
+      R(g, k < 0.3 ? "#eeeae0" : k < 0.7 ? "#cfcbc0" : "#9e9a90", Math.round(cx - half), Math.round(cy + y), half * 2, 1);
+    }
+    for (let x = Math.round(cx - rx + 5); x < cx + rx - 3; x += 5) {
+      const half = Math.round(ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2)));
+      R(g, "rgba(90,86,78,0.5)", x, Math.round(cy - half), 1, half * 2);
+    }
+    R(g, "#b8402e", Math.round(cx - rx + 4), Math.round(cy - ry + 2), 1, Math.max(1, Math.round(ry * 2 - 3)));
+    R(g, "#3a3a36", Math.round(cx - 3), Math.round(cy + ry - 1), 6, 2);
+    R(g, "#2e2e2e", 0, Math.round(cy - 2), 5, 5);
+    R(g, "#8a8a8a", 1, Math.round(cy - 1), 3, 3);
+    R(g, "#2e2e2e", 4, Math.round(cy), 5, 1);
+  }
+
+  // An open chemical vat: a steel rim around a pool of colored liquid
+  function vat(g, liquid, sheen) {
+    pixCircle(g, 11, 11, 10, "#3a3e44");
+    pixCircle(g, 11, 11, 9, "#8a9098");
+    pixCircle(g, 11, 11, 7, liquid);
+    R(g, sheen, 7, 7, 3, 1);
+    R(g, sheen, 13, 13, 2, 1);
+  }
 
   function placeFinale(w, lvl) {
     const g = w.g;
@@ -875,27 +1154,68 @@
     R(g, f.pad, 14, top, W - 28, bot - top);
     g.fillStyle = "rgba(0,0,0,0.12)";
     for (let i = 0; i < 900; i++) g.fillRect(Math.round(rr(14, W - 14)), Math.round(rr(top, bot)), 1, 1);
+    // Ground details, painted under the structures
+    const line = (x0, y0, x1, y1, c, t = 1) => {
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      for (let k = 0; k <= n; k++) R(g, c, Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n), t, t);
+    };
+    const crates = (x, y) => {
+      for (const [dx, dy] of [[0, 0], [5, 0], [0, 5], [5, 5], [10, 2]]) {
+        R(g, "#4e3a24", x + dx, y + dy, 5, 5);
+        R(g, "#8a6a42", x + dx, y + dy, 4, 4);
+        R(g, "#6b5434", x + dx + 1, y + dy + 1, 2, 2);
+      }
+    };
     if (f.style === "hydro") {
-      // A whitewashed landing circle
+      // A whitewashed landing circle, pipes from the gasworks to the tanks, a windsock and crates
       for (let i = 0; i < 120; i++) {
         const a = (i / 120) * Math.PI * 2;
-        R(g, "#d8d4c4", Math.round(128 + Math.cos(a) * 54), Math.round(yc + 14 + Math.sin(a) * 40), 2, 2);
+        R(g, "#d8d4c4", Math.round(128 + Math.cos(a) * 54), Math.round(yc - 14 + Math.sin(a) * 38), 2, 2);
       }
+      line(26, yc + 60, 130, yc + 60, "#6a6e74", 2);
+      line(26, yc + 64, 130, yc + 64, "#8a9098", 1);
+      line(170, yc + 62, 196, yc + 62, "#6a6e74", 2);
+      line(232, top + 8, 232, top + 22, "#2e2e2e");
+      for (let i = 0; i < 6; i++) R(g, i % 2 ? "#f2efe4" : "#c0443a", 226 - i, top + 8 + (i >> 1), 1, 2);
+      crates(158, yc + 96);
+      crates(186, yc + 100);
     } else if (f.style === "munitions") {
-      // A railway siding with sleepers
-      for (let x = 14; x < W - 14; x++) {
-        if (x % 5 === 0) R(g, "#3e3022", x, yc + 62, 2, 9);
-        R(g, "#8a8a8a", x, yc + 63, 1, 1);
-        R(g, "#8a8a8a", x, yc + 69, 1, 1);
-      }
-    } else {
-      // Power cables from the coil out to the masts
-      for (const mx of [36, 220]) {
-        for (let k = 0; k <= 60; k++) {
-          const u = k / 60;
-          R(g, "#2e3036", Math.round(128 + (mx - 128) * u), Math.round(yc - 14 + 44 * u), 1, 1);
+      // The main line and a siding with sleepers, a gantry crane straddling the track, a coal heap and crates
+      const track = (x0, x1, y) => {
+        for (let x = x0; x < x1; x++) {
+          if (x % 5 === 0) R(g, "#3e3022", x, y - 4, 2, 9);
+          R(g, "#8a8a8a", x, y - 3, 1, 1);
+          R(g, "#8a8a8a", x, y + 3, 1, 1);
         }
+      };
+      track(14, W - 14, yc + 54);
+      track(150, W - 14, yc + 74);
+      line(150, yc + 54, 170, yc + 74, "#8a8a8a");
+      for (const x of [96, 160]) {
+        line(x, yc + 38, x, yc + 70, "#2e2e30", 2);
       }
+      line(96, yc + 40, 162, yc + 40, "#5a5a5e", 3);
+      line(96, yc + 68, 162, yc + 68, "#5a5a5e", 3);
+      R(g, "#e0c040", 124, yc + 39, 8, 5);
+      pixCircle(g, 202, yc + 92, 10, "#1b1b1b");
+      pixCircle(g, 200, yc + 90, 6, "#2e2e30");
+      crates(112, yc + 94);
+      crates(132, yc + 100);
+    } else {
+      // A hazard ring around the tesla tower, power cables to the masts, transformers and capacitors,
+      // and pipework joining the vats to the still and the lab
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        R(g, i % 4 < 2 ? "#e0c040" : "#1b1b1b", Math.round(128 + Math.cos(a) * 27), Math.round(yc - 40 + Math.sin(a) * 27), 2, 2);
+      }
+      for (const [x1, y1] of [[36, -40], [220, -40], [86, 12], [170, 12], [128, 20]]) line(128, yc - 40, x1, yc + y1, "#2e3036");
+      line(86, yc + 12, 128, yc + 20, "#2e3036");
+      line(170, yc + 12, 128, yc + 20, "#2e3036");
+      line(44, yc + 70, 104, yc + 64, "#7a8088", 2);
+      line(60, yc + 104, 104, yc + 64, "#7a8088", 2);
+      line(104, yc + 64, 178, yc + 70, "#7a8088", 2);
+      line(178, yc + 70, 226, yc + 70, "#7a8088", 2);
+      line(104, yc + 64, 128, yc + 108, "#7a8088", 2);
     }
     g.fillStyle = "#5a3a22";
     for (let x = 14; x < W - 14; x += 3) {
@@ -906,14 +1226,16 @@
       g.fillRect(14, y, 1, 1);
       g.fillRect(W - 15, y, 1, 1);
     }
-    const fin = { name: f.name, style: f.style, x: 128, y: yc, top, bottom: bot, parts: [], done: false, alarmed: false };
-    for (const [name, x, dy, hp] of f.parts) {
+    const fin = { name: f.name, style: f.style, x: 128, y: yc, top, bottom: bot, parts: [], primary: null, done: false, alarmed: false };
+    for (const [name, x, dy, primary] of f.parts) {
       const art = finaleArt(name);
       const iw = art.img.width;
       const ih = art.img.height;
       g.fillStyle = "rgba(20,20,16,0.35)";
       g.fillRect(Math.round(x - iw / 2) + 3, Math.round(yc + dy - ih / 2) + 3, iw, ih);
-      fin.parts.push(addTarget(w, name, x, yc + dy, art, { finale: true, hp, maxHp: hp, dmg: 0 }));
+      const t = addTarget(w, name, x, yc + dy, art, { finale: true, primary: !!primary, hp: primary ? PRIMARY_HITS : FIN_HITS, maxHp: primary ? PRIMARY_HITS : FIN_HITS, dmg: 0 });
+      fin.parts.push(t);
+      if (primary) fin.primary = t;
     }
     // Two AA guns guard the gate
     for (const x of [30, W - 30]) {
@@ -1001,6 +1323,7 @@
 
   function startSortie(lvl) {
     Sfx.musicOff();
+    Sfx.fanfareOff();
     level = lvl;
     levelBannerT = 3;
     snow = [];
@@ -1125,7 +1448,7 @@
     p.prop += dt * 30;
     if (p.invuln > 0) p.invuln -= dt;
     if (reload > 0) {
-      reload -= dt;
+      reload = Math.min(reload, reloadTime()) - dt;
       if (reload <= 0) bombsLeft = BOMB_LOAD;
     }
 
@@ -1291,7 +1614,7 @@
       h0: heightOf(plane.alt),
     });
     bombsLeft -= 1;
-    reload = BOMB_RELOAD; // every drop restarts the reload
+    reload = reloadTime(); // every drop restarts the reload
     stats.bombs++;
     Sfx.drop(T);
   }
@@ -1330,7 +1653,14 @@
         t.hp--;
         t.dmg++;
         damaged = true;
-        addPopup(t.x, t.y - t.hh - 4, "HIT " + t.dmg + "/" + t.maxHp, "#c9c6b8");
+        if (t.primary) {
+          // The first hit blows the primary target open, showing what's inside; the second batters it
+          addPopup(t.x, t.y - t.hh - 4, "PRIMARY HIT! " + t.dmg + "/" + t.maxHp, "#ff6a5a");
+          finaleBlast(t.x, t.y, 1.2);
+        } else {
+          addPopup(t.x, t.y - t.hh - 4, "HIT " + t.dmg + "/" + t.maxHp, "#c9c6b8");
+          finaleBlast(t.x, t.y, 0.7);
+        }
         continue;
       }
       const pts = destroyTarget(t, mult, true);
@@ -1378,14 +1708,19 @@
       addPopup(t.x, t.y - t.hh - 4, "+" + pts, "#f2d16b");
     }
     score += pts;
-    if (t.kind === "ammo" || t.kind === "shells") chains.push({ x: t.x, y: t.y, mult, t: 0.25 });
+    // Explosives set off whatever is next to them
+    if (["ammo", "shells", "cordite", "wagon", "cylinders", "gastank"].includes(t.kind)) chains.push({ x: t.x, y: t.y, mult, t: 0.25 });
     return pts;
   }
 
   // A structure in the final target goes up; when the last one does, the whole complex goes with it
   function finaleDestroyed(t, scored) {
-    finaleBlast(t.x, t.y, clamp(Math.max(t.hw, t.hh) / 14, 1, 1.6));
     const f = world.finale;
+    if (t.primary) {
+      finaleBlast(t.x, t.y, 2);
+      later(0.35, () => finaleBlast(t.x + rr(-16, 16), t.y + rr(-10, 10), 1.4));
+      if (scored) popups.push({ x: t.x, y: t.y - t.hh - 16, text: "PRIMARY TARGET DESTROYED!", color: "#9fe07a", life: 2.5 });
+    } else finaleBlast(t.x, t.y, clamp(Math.max(t.hw, t.hh) / 14, 1, 1.6));
     if (f.done || f.parts.some((p) => p.alive)) return;
     f.done = true;
     if (scored) {
@@ -1424,7 +1759,7 @@
 
       // Gunners fire at the plane while it is in range
       const sy = b.y - vt;
-      if (state === "playing" && b.falling === 0 && plane.alive && !plane.entering && sy > 4 && sy < plane.y + 20) {
+      if (state === "playing" && b.falling === 0 && plane.alive && !plane.entering && sy > 4 && sy < plane.y + 120) {
         b.cd -= dt;
         if (b.cd <= 0) {
           b.cd = (b.band === 0 ? rr(2.4, 3.6) : b.band === 1 ? rr(2.0, 3.2) : rr(1.7, 2.8)) * LEVELS[level].flak;
@@ -1475,7 +1810,10 @@
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       t.aim += clamp(turn, -3 * dt, 3 * dt);
       if (state !== "playing" || !plane.alive || plane.entering) continue;
-      if (sy < 10 || sy > plane.y - 40 || Math.abs(plane.x - t.x) > 110) continue;
+      // Guns fire at a plane coming toward them, and keep firing for a while after it passes
+      const ahead = sy >= 10 && sy <= plane.y - 40;
+      const passed = sy >= plane.y + 30 && sy <= plane.y + 130;
+      if (!(ahead || passed) || Math.abs(plane.x - t.x) > 110) continue;
       t.cd -= dt;
       if (t.cd <= 0 && Math.abs(turn) < 0.3) {
         t.cd = rr(2.8, 4.2) * LEVELS[level].flak;
@@ -1501,7 +1839,9 @@
       ground,
       popped: false,
     });
-    Sfx.flakFire();
+    // Around the final target the guns sound like heavy artillery
+    if (finaleOnScreen()) Sfx.artillery();
+    else Sfx.flakFire();
   }
 
   // Where a shell is u of the way through its flight. Ground shells slow as they climb
@@ -1591,8 +1931,7 @@
     later(0.3, () => {
       for (let i = 0; i < 6; i++) smoke(x + rr(-12, 12) * s, y - rr(0, 24) * s, rr(5, 9) * s, 3, 1, "#2a2826");
     });
-    Sfx.boom(true);
-    later(0.15, () => Sfx.boom(true));
+    Sfx.hydrogen();
   }
 
   // Munitions: the blast throws chunks of debris high into the air, and stored shells cook off after it
@@ -1615,7 +1954,7 @@
         Sfx.boom(false);
       });
     }
-    Sfx.boom(true);
+    Sfx.dynamite();
   }
 
   // Research station: blasts in strange colors, flashing light and electric bolts crackling outward
@@ -1636,8 +1975,7 @@
     later(0.4, () => {
       for (let i = 0; i < 4; i++) smoke(x + rr(-10, 10) * s, y + rr(-10, 10) * s, rr(4, 7) * s, 2.4, 1, "#4a3a5a");
     });
-    Sfx.boom(true);
-    Sfx.damage();
+    Sfx.electric();
   }
 
   function finaleBlast(x, y, s) {
@@ -1728,9 +2066,9 @@
           smoke(t.x + t.art.chimney.x, t.y + t.art.chimney.y, t.art.smoke ? 2 : 1, 2.4, 0, t.art.smoke || "#b8b8b0");
         }
       } else if (t.alive && t.dmg) {
-        // A damaged structure smokes and flickers with fire
+        // A damaged structure smokes and flickers with fire, more with each hit
         if (t.emit <= 0) {
-          t.emit = 0.15;
+          t.emit = 0.2 / t.dmg;
           const fx = t.x + rr(-t.hw, t.hw) * 0.5;
           const fy = t.y + rr(-t.hh, t.hh) * 0.5;
           smoke(fx, fy, 2, 1.6, 0, "#3a3836");
@@ -1748,7 +2086,12 @@
         }
       }
       // The tesla coil crackles while it stands
-      if (t.alive && t.kind === "coil" && Math.random() < dt * 3) bolt(t.x, t.y, rr(8, 16), 0);
+      // The primary targets come alive: the tesla tower crackles (wildly once its core is bared),
+      // the open zeppelin shed vents hydrogen, and the foundry's vents throw sparks
+      if (t.alive && t.kind === "tesla" && Math.random() < dt * (3 + t.dmg * 4)) bolt(t.x, t.y, t.dmg ? rr(12 + t.dmg * 6, 28 + t.dmg * 10) : rr(10, 22), 0);
+      if (t.alive && t.kind === "zepshed" && t.dmg && Math.random() < dt * 6) smoke(t.x + rr(-30, 30), t.y + rr(-8, 8), 3, 2, 1, "#e8ecf0");
+      if (t.alive && t.kind === "transformer" && Math.random() < dt * 0.8) bolt(t.x + rr(-6, 6), t.y - 4, rr(5, 10), 0);
+      if (t.alive && t.kind === "foundry" && Math.random() < dt * 4) fire(t.x + rr(-24, 24), t.y + (t.dmg ? 0 : pick(FOUNDRY_VENTS) + 1.5 - t.hh), 0);
     }
 
     for (const c of chains) {
@@ -1838,7 +2181,11 @@
         endSortie(true);
       }
     }
-    if (state === "over") overT += dt;
+    if (state === "over") {
+      overT += dt;
+      // The fanfare starts as the score and rank appear
+      if (overT >= 1.2) Sfx.fanfareOn();
+    }
     scroll = Math.min(scroll + SCROLL * dt, TRAVEL + TAIL - 4);
     updatePlane(dt);
     if (state === "playing") {
@@ -1863,7 +2210,7 @@
       if (t.kind === "truck") {
         const down = t.moving ? t.speed < 0 : t.dir < 0;
         img = t.alive ? (down ? t.art.imgDown : t.art.img) : down ? t.art.burntDown : t.art.burnt;
-      } else img = t.alive ? t.art.img : t.art.burnt;
+      } else img = !t.alive ? t.art.burnt : t.art.stages ? t.art.stages[Math.min(t.dmg, 2)] : t.art.img;
       ctx.drawImage(img, Math.round(t.x - img.width / 2), Math.round(t.y - vt - img.height / 2));
     }
   }
@@ -1972,17 +2319,84 @@
     }
   }
 
-  // Blinking red lights on the radio masts
+  // Live details on the final target: blinking lights on the masts, and the primary target's animation
   function drawFinaleFx(vt) {
     for (const t of world.finale.parts) {
-      if (!t.alive || t.kind !== "mast") continue;
+      if (!t.alive) continue;
+      const x = Math.round(t.x);
       const y = Math.round(t.y - vt);
-      if (y < -20 || y > H + 20) continue;
-      if (Math.floor(animT * 2 + t.x / 40) % 2 === 0) {
-        ctx.fillStyle = "#ff3030";
-        ctx.fillRect(Math.round(t.x) - 1, y - 1, 2, 2);
+      if (y < -40 || y > H + 40) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(animT * 5);
+      if (t.kind === "vatG" || t.kind === "vatP") {
+        // Bubbles rising through the brew
+        ctx.fillStyle = t.kind === "vatG" ? "#c0ff9a" : "#f0c0ff";
+        for (let i = 0; i < 3; i++) ctx.fillRect(x + Math.round(rr(-5, 5)), y + Math.round(rr(-5, 5)), 1, 1);
+        if (Math.random() < 0.3) pixCircle(ctx, x + Math.round(rr(-3, 3)), y + Math.round(rr(-3, 3)), 1, t.kind === "vatG" ? "#7ae05a" : "#c070ff");
+      } else if (t.kind === "mast") {
+        if (Math.floor(animT * 2 + t.x / 40) % 2 === 0) {
+          ctx.fillStyle = "#ff3030";
+          ctx.fillRect(x - 1, y - 1, 2, 2);
+        }
+      } else if (t.kind === "zepshed" && !t.dmg) {
+        // Warning beacons at each end of the roof, flashing in turn
+        const on = Math.floor(animT * 3) % 2;
+        ctx.fillStyle = on ? "#ff3030" : "#5a1a18";
+        ctx.fillRect(x - t.hw + 5, y - 1, 3, 3);
+        ctx.fillStyle = on ? "#5a1a18" : "#ff3030";
+        ctx.fillRect(x + t.hw - 8, y - 1, 3, 3);
+      } else if (t.kind === "zepshed") {
+        // Gas flickering along the exposed hull
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = pick(["#fff6c0", "#ffb040", "#ff8a3a"]);
+          ctx.fillRect(x + Math.round(rr(-30, 30)), y + Math.round(rr(-6, 6)), 2, 2);
+        }
+      } else if (t.kind === "foundry" && !t.dmg) {
+        // Firelight pulsing through the roof vents
+        ctx.globalAlpha = 0.45 + 0.55 * pulse;
+        ctx.fillStyle = "#ff8a2a";
+        for (const vy of FOUNDRY_VENTS) ctx.fillRect(x - t.hw + 9, y - t.hh + vy + 1, t.hw * 2 - 18, 1);
+        ctx.globalAlpha = 1;
+      } else if (t.kind === "foundry") {
+        // The molten crucible, bubbling
+        pixCircle(ctx, x, y, 6, pulse > 0.5 ? "#ffb040" : "#ff8a2a");
+        ctx.fillStyle = "#fff0a0";
+        for (let i = 0; i < 4; i++) ctx.fillRect(x + Math.round(rr(-4, 4)), y + Math.round(rr(-4, 4)), 1, 1);
+      } else if (t.kind === "tesla" && !t.dmg) {
+        // A charge ring pulsing around the top-load
+        ctx.globalAlpha = 0.3 + 0.7 * pulse;
+        ctx.fillStyle = "#9fe8ff";
+        for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2 + animT;
+          ctx.fillRect(Math.round(x + Math.cos(a) * 8), Math.round(y + Math.sin(a) * 8), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+      } else if (t.kind === "tesla") {
+        // The bared core, throbbing
+        pixCircle(ctx, x, y, 6 + Math.round(pulse * 2), pulse > 0.5 ? "#ffffff" : "#7fe0ff");
+        pixCircle(ctx, x, y, 3, "#ffffff");
       }
     }
+  }
+
+  // Flashing corner brackets and a "PRIMARY" label mark the level's primary target until it's destroyed
+  function drawPrimaryMarker(vt) {
+    const t = world.finale.primary;
+    if (!t || !t.alive) return;
+    const x = Math.round(t.x);
+    const y = Math.round(t.y - vt);
+    if (y < -60 || y > H + 60) return;
+    const blink = Math.floor(animT * 4) % 2 === 0;
+    const color = blink ? "#ff3a30" : "#f2d16b";
+    const bx = t.hw + 5;
+    const by = t.hh + 5;
+    ctx.fillStyle = color;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const cx = x + sx * bx;
+      const cy = y + sy * by;
+      ctx.fillRect(sx < 0 ? cx : cx - 6, cy, 7, 2);
+      ctx.fillRect(cx, sy < 0 ? cy : cy - 6, 2, 7);
+    }
+    if (blink) S.text(ctx, "PRIMARY", x, y - by - 11, "#ff3a30", { align: "center" });
   }
 
   function drawParticles(vt, layer) {
@@ -2234,6 +2648,10 @@
       if (t.kind === "aa") {
         searchlight(t.x, y, t.aim + Math.sin(animT * 0.8 + t.x) * 0.12);
         if (t.flash > 0) glow(t.x + Math.cos(t.aim) * 12, y + Math.sin(t.aim) * 12, 12, "#ffd27a", 0.5);
+      } else if (t.kind === "foundry") {
+        glow(t.x, y, t.dmg ? 14 : 10, "#ff8a2a", 0.25 * flicker());
+      } else if (t.kind === "loco") {
+        glow(t.x - t.hw - 6, y, 7, "#fff0b0", 0.18);
       } else if (t.kind === "truck") {
         const up = t.moving ? t.speed > 0 : t.dir > 0;
         const dir = up ? -1 : 1;
@@ -2343,14 +2761,16 @@
     const by = H - 38;
     ctx.fillStyle = "rgba(16,18,26,0.6)";
     ctx.fillRect(bx, by, bw, 34);
-    S.text(ctx, "BOMBS", bx + bw / 2, by + 3, bombsLeft ? "#c9c6b8" : "#e0503c", { align: "center" });
+    // Gold while the fast reload is on, over the final target
+    const fast = reloadTime() < BOMB_RELOAD;
+    S.text(ctx, "BOMBS", bx + bw / 2, by + 3, !bombsLeft ? "#e0503c" : fast ? "#f2d16b" : "#c9c6b8", { align: "center" });
     for (let i = 0; i < BOMB_LOAD; i++) {
       ctx.globalAlpha = i < bombsLeft ? 1 : 0.25;
       ctx.drawImage(S.bombL, bx + 2 + i * 8, by + 12, 6, 14);
     }
     ctx.globalAlpha = 1;
     if (bombsLeft < BOMB_LOAD) {
-      const fill = Math.round((bw - 4) * (1 - reload / BOMB_RELOAD));
+      const fill = Math.round((bw - 4) * (1 - reload / reloadTime()));
       ctx.fillStyle = "#2a2c36";
       ctx.fillRect(bx + 2, by + 29, bw - 4, 2);
       ctx.fillStyle = "#f2d16b";
@@ -2478,9 +2898,15 @@
     return [f.name, f.done ? "DESTROYED" : down + "/" + f.parts.length, f.done ? "#9fe07a" : "#f2efe4"];
   }
 
+  function primaryRow() {
+    const t = world.finale.primary;
+    const v = !t.alive ? "DESTROYED" : t.dmg ? "HIT " + t.dmg + "/" + t.maxHp : "MISSED";
+    return ["PRIMARY TARGET", v, !t.alive ? "#9fe07a" : t.dmg ? "#f2d16b" : "#ff6a5a"];
+  }
+
   function drawOver() {
     if (overT < 1.2) return;
-    panel(24, 70, W - 48, 214);
+    panel(24, 70, W - 48, 226);
     const won = timeUp && level === LAST_LEVEL;
     S.text(ctx, won ? "CAMPAIGN WON" : timeUp ? "SORTIE COMPLETE" : "SHOT DOWN", W / 2, 82, timeUp ? "#f2d16b" : "#ff6a5a", { scale: 2, align: "center" });
     S.text(ctx, "LEVEL " + level + ": " + LEVELS[level].name, W / 2, 99, "#c9c6b8", { align: "center" });
@@ -2493,20 +2919,21 @@
       ["ACCURACY", acc + "%", "#f2efe4"],
       ["PLANE BONUS", "+" + planeBonus, "#f2efe4"],
       finaleRow(),
+      primaryRow(),
     ];
     rows.forEach(([label, value, color], i) => {
       S.text(ctx, label, 38, 110 + i * 11, "#c9c6b8");
       S.text(ctx, value, W - 38, 110 + i * 11, color, { align: "right" });
     });
-    S.text(ctx, "SCORE", W / 2, 190, "#c9c6b8", { align: "center" });
-    S.text(ctx, String(score), W / 2, 202, "#f2d16b", { scale: 3, align: "center" });
-    S.text(ctx, newBest ? "NEW BEST!" : "BEST " + best, W / 2, 228, newBest ? "#9fe07a" : "#c9c6b8", { align: "center" });
+    S.text(ctx, "SCORE", W / 2, 201, "#c9c6b8", { align: "center" });
+    S.text(ctx, String(score), W / 2, 213, "#f2d16b", { scale: 3, align: "center" });
+    S.text(ctx, newBest ? "NEW BEST!" : "BEST " + best, W / 2, 239, newBest ? "#9fe07a" : "#c9c6b8", { align: "center" });
     const rank = rankFor(score);
-    S.text(ctx, "AWARDED THE RANK OF", W / 2, 240, "#c9c6b8", { align: "center" });
-    S.text(ctx, rank.name, W / 2, 250, rank.color, { align: "center" });
+    S.text(ctx, "AWARDED THE RANK OF", W / 2, 251, "#c9c6b8", { align: "center" });
+    S.text(ctx, rank.name, W / 2, 261, rank.color, { align: "center" });
     const next = nextLevel();
     const prompt = !timeUp ? "SPACE TO TRY AGAIN" : won ? "SPACE TO FLY LEVEL 1 AGAIN" : "ENTER FOR LEVEL " + next + ": " + LEVELS[next].name;
-    if (overT > 1.6 && Math.floor(animT * 2) % 2 === 0) S.text(ctx, prompt, W / 2, 268, "#ffffff", { align: "center" });
+    if (overT > 1.6 && Math.floor(animT * 2) % 2 === 0) S.text(ctx, prompt, W / 2, 279, "#ffffff", { align: "center" });
   }
 
   function draw() {
@@ -2516,9 +2943,9 @@
     drawTargets(vt);
     drawAAGuns(vt);
     drawFlags(vt);
-    drawFinaleFx(vt);
     drawFires(vt);
     drawParticles(vt, 0);
+    drawFinaleFx(vt); // over the ground smoke, so the glowing parts stay visible
     drawClouds(true);
     if (state === "title") {
       const demoPlane = { x: W / 2, y: PLANE_Y + 44, alt: ALT, bank: 0, prop: animT * 30, alive: true, invuln: 0, crashed: false };
@@ -2537,7 +2964,10 @@
     drawClouds(false);
     if (isDusk()) drawDusk(vt);
     if (isWinter()) drawSnow();
-    if (state !== "title") drawBombSight();
+    if (state !== "title") {
+      drawBombSight();
+      drawPrimaryMarker(vt);
+    }
     if (flashA > 0) {
       ctx.globalAlpha = flashA;
       ctx.fillStyle = flashColor;
@@ -2583,7 +3013,7 @@
     for (let i = 0; i < SIM * 60; i++) update(1 / 60);
     const kinds = {};
     for (const t of world.targets) kinds[t.kind] = (kinds[t.kind] || "") + (t.alive ? "+" : "x");
-    if (stats) document.title = JSON.stringify({ level, finale: finaleRow()[1], score, time: +time.toFixed(1), planesLeft, hp: plane.hp, ...stats, inAir: bombs.length, shells: flak.filter((f) => f.t < f.T).length, alarms: world.camps.filter((c) => c.alarmed).length, siren: Sfx.sirenPlaying(), kinds });
+    if (stats) document.title = JSON.stringify({ level, finale: finaleRow()[1], primary: primaryRow()[1], score, time: +time.toFixed(1), planesLeft, hp: plane.hp, ...stats, inAir: bombs.length, shells: flak.filter((f) => f.t < f.T).length, alarms: world.camps.filter((c) => c.alarmed).length, siren: Sfx.sirenPlaying(), kinds });
   }
   requestAnimationFrame(frame);
 })();

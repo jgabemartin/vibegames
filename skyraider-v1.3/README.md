@@ -55,13 +55,23 @@ Each level ends at a big target, guarded by two AA guns at its gate. An alarm so
 
 | Level | Final target | Structures | How it blows up |
 |---|---|---|---|
-| 1 | Blimp depot | An airship hangar, three airships moored on the field, two hydrogen gas tanks | Hydrogen: a blinding flash and a huge fireball that billows upward, raining burning fabric |
-| 2 | Munitions factory | Two sawtooth-roofed factory halls, three smokestacks, four stacks of shells | Munitions: debris, some of it burning, is thrown high into the air and falls back across the yard. Shells cook off after the blast, and a shell stack sets off its neighbors |
-| 3 | Research station | A tesla coil wired to two radio masts, two observatory domes, two laboratories | Blasts in cyan, magenta and green, with colored flashes and electric bolts crackling outward. The coil crackles with sparks while it stands, and the masts blink red |
+| 1 | Blimp depot | **Primary: a zeppelin shed.** Also four airships in three sizes moored to masts around a landing circle, two hydrogen gas tanks piped to a gasworks, two racks of gas cylinders and two fuel tanker trucks, with crates and a windsock | Hydrogen: a blinding flash and a huge fireball that billows upward, raining burning fabric, with a recorded deep rumble. Gas tanks and cylinders set off their neighbors |
+| 2 | Munitions factory | **Primary: a shell foundry.** Also five smoking smokestacks, two sawtooth-roofed factory halls, four stacks of shells, a train of three boxcars behind a locomotive on the rail line, and three cordite tanks, with a siding, a gantry crane, a coal heap and crates. The locomotive puffs smoke and shows a headlamp at dusk | Munitions: a recorded dynamite blast, and debris, some of it burning, is thrown high into the air and falls back across the yard. Shells cook off after the blast, and shell stacks, wagons and cordite tanks set off their neighbors |
+| 3 | Research station | **Primary: a tesla tower** inside a hazard ring, cabled to two radio masts, two sparking transformers and a capacitor bank. Also two observatory domes, three bubbling chemical vats (green and purple) piped to a distillation column, a rack of gas cylinders and two laboratories | Blasts in cyan, magenta and green, with colored flashes, electric bolts crackling outward and one of three recorded electrical explosions, picked at random. The masts blink red |
 
-- The biggest structures take more than one bomb: the hangar and the tesla coil take 3 hits, the factory halls and observatory domes take 2. Each hit shows **HIT 1/3** and so on, and a damaged structure smokes and burns until it's destroyed.
+- Each final target has a **primary target**, marked with flashing red and yellow corner brackets and a blinking **PRIMARY** label. It's animated:
+
+  | Primary target | Before it's hit | After the first hit |
+  |---|---|---|
+  | Zeppelin shed | Warning beacons flash in turn at each end of its roof | The roof is torn off, showing a zeppelin inside. Hydrogen vents from it and fire flickers along its hull |
+  | Shell foundry | Firelight pulses through its roof vents, which throw sparks | The roof is blown off, showing a bubbling crucible of molten metal and racks of finished shells |
+  | Tesla tower | A charge ring pulses around its top, and electric bolts crackle off it | Its copper windings are smashed and its core is bared, throbbing white and throwing longer, wilder bolts |
+
+- **The primary target takes 3 bomb hits**. The first blows it open as above, the second leaves it battered, with holes blown through and embers glowing, and the third destroys it in a full explosion.
+- **Every other structure takes 2 hits.** The first scorches and cracks it, and the second destroys it.
+- Everything smokes and burns harder after each hit. Each hit shows **HIT 1/2** (or **PRIMARY HIT! 1/3**, **2/3**). Destroying the primary target sets off an extra-big explosion and shows **PRIMARY TARGET DESTROYED!**
 - Destroy every structure for a **+1000** bonus and a final, even bigger explosion.
-- The end-of-sortie summary shows how many of the target's structures you destroyed, or **DESTROYED** if you got them all.
+- The end-of-sortie summary shows how many of the target's structures you destroyed, or **DESTROYED** if you got them all. A second line shows whether you destroyed the primary target, how many times you hit it, or that you missed it.
 
 ### Dropping bombs
 
@@ -72,6 +82,7 @@ Each level ends at a big target, guarded by two AA guns at its gate. An alarm so
 - The falling bomb's shadow shows where it's heading. Bomb and shadow meet where it lands.
 - You carry **5 bombs** at a time and can drop them as fast as you can press Space.
 - **3 seconds** after your last drop, you're back to a full load of 5. If you still have bombs left, you can keep dropping, but each drop starts the 3 seconds again. If you're out, you have to wait. There's no limit on reloads.
+- **Over the final target the reload speeds up to 1.2 seconds**, and the **BOMBS** label turns gold, so you can keep the bombs coming.
 - The **BOMBS** box in the bottom-right corner shows how many bombs you have left, and a bar fills up as the reload counts down. The label turns red when you're out.
 - If you're steering when you let go, the bomb keeps half of your sideways speed.
 
@@ -84,9 +95,9 @@ Each level ends at a big target, guarded by two AA guns at its gate. An alarm so
 
 ### Flying forward and back
 
-- Up flies the plane forward, up the screen, as far as about a third of the way down from the top. Down drops it back toward the bottom.
+- Up flies the plane forward, up the screen, almost to the top. Down drops it back toward the bottom. This works for the whole sortie on every level.
 - The plane tips its nose down as it speeds forward and up as it drops back, and the engine revs up when you push forward.
-- Flying forward gets you to targets sooner and shows you less of what's coming. Dropping back gives you more warning of flak and blimps.
+- Flying forward gets you to targets sooner and gives you more time to bomb them, but shows you less of what's coming. Dropping back gives you more warning of flak and blimps.
 
 ### Targets
 
@@ -102,22 +113,23 @@ Each level ends at a big target, guarded by two AA guns at its gate. An alarm so
 | Blimp winch (brings its blimp down) | 250 |
 | **Village house or church** | **-100** |
 
-Final-target structures:
+Final-target structures, scored when the last hit destroys them:
 
 | Structure | Points |
 |---|---|
-| Stack of shells | 120 |
-| Smokestack | 150 |
-| Hydrogen gas tank, radio mast, laboratory | 200 |
-| Moored airship | 250 |
-| Factory hall, observatory dome | 300 |
-| Airship hangar, tesla coil | 400 |
+| Gas cylinder rack, fuel tanker | 100 |
+| Stack of shells, boxcar | 120 |
+| Smokestack, cordite tank, chemical vat, distillation column | 150 |
+| Small airship, hydrogen gas tank, gasworks, locomotive, radio mast, transformer, capacitor bank, laboratory | 200 |
+| Medium airship | 250 |
+| Large airship, factory hall, observatory dome | 300 |
+| Primary target: zeppelin shed, shell foundry or tesla tower | 800 |
 | Every structure in the final target | +1000 bonus |
 
 - Each plane still flying at the end of the 90 seconds is worth **+200**.
 - Your best score is saved in your browser.
 
-At the end of each sortie you're awarded a rank for your score:
+At the end of each sortie you're awarded a rank for your score, to a looping marching-band fanfare:
 
 | Score | Rank |
 |---|---|
@@ -130,7 +142,7 @@ At the end of each sortie you're awarded a rank for your score:
 ### Blimps, AA guns and flak
 
 - Barrage blimps float above the map, moored by cables to winches on the ground. They drift with the wind.
-- Anti-aircraft guns sit in sandbagged rings on the ground: a couple in the farmland, more at the front and in the camps. Their barrels swing to follow you, and they fire while you're coming toward them.
+- Anti-aircraft guns sit in sandbagged rings on the ground: a couple in the farmland, more at the front and in the camps. Their barrels swing to follow you. They fire while you're coming toward them, and keep firing for a little while after you've passed.
 - Blimp gunners and AA guns fire flak shells. You can see each shell fly toward you, with a smoke trail and a glowing fuse, and it bursts where it stops. Ground shells grow as they climb. Steer away from where a shell is heading.
 - A flak burst damages your plane. Each plane survives **1 hit**, and a second hit brings it down.
 - Flying into a blimp costs a plane straight away. You fly above the mooring cables, so they're safe.
@@ -159,6 +171,14 @@ At the end of each sortie you're awarded a rank for your score:
 - Each level ends at its own final target, after two army camps: a blimp depot with hydrogen explosions, a munitions factory that throws debris into the air, and a research station that blows up in colored flashes and electric bolts. The biggest structures take several hits, and destroying the whole target earns a +1000 bonus.
 - At dusk the bombsight turns bright yellow, and in winter it turns dark so it shows against the snow.
 - Wind can be switched off on the mission orders.
+- Each final target has a flashing, animated primary target: a zeppelin shed, a shell foundry or a tesla tower. The first hit blows it open to show what's inside. The summary shows whether you destroyed the primary target.
+- A final target's primary takes 3 hits and its other structures take 2. Each shows more damage after every hit and explodes fully on the last one.
+- Bombs reload in 1.2 seconds instead of 3 while the final target is on screen, and the BOMBS label turns gold.
+- Final-target explosions have their own recorded sounds: a deep rumble at the blimp depot, dynamite at the munitions factory, and one of three electrical blasts, picked at random, at the research station.
+- Around the final target, anti-aircraft fire sounds like heavy artillery.
+- A marching-band fanfare fades in under the score and rank at the end of each sortie, loops, and fades out as you take off again.
+- The final targets are bigger and more detailed: airships in three sizes, a gasworks, cylinders and tankers at the depot; more smokestacks, a train on a rail line and cordite tanks at the factory; transformers, a capacitor bank, bubbling chemical vats and a still at the research station.
+- The plane can fly much further forward, almost to the top of the screen. AA guns now keep firing for a little while after you pass them.
 
 ### 1.2: Forward and back flying, mission orders and bigger blasts
 
@@ -200,8 +220,8 @@ At the end of each sortie you're awarded a rank for your score:
 - `sprites-v1.3.js`: the color palette, pixel-art sprites and the bitmap font
 - `sfx-v1.3.js`: sound effects, made with the Web Audio API. Plays the recorded clips below, or coded stand-ins until they're ready. Also plays the title music
 - `title-music.mp3`: the march on the title card. It's too long to embed, so it plays from the file through an `<audio>` element, which works from disk
-- `engine.mp3`, `bomb-whistle.mp3`, `explosion-1.mp3`, `explosion-2.mp3`, `explosion-3.mp3`, `flak-fire-1.mp3`, `flak-fire-2.mp3`, `base-alarm.mp3`, `siren.mp3`: the recorded sounds
-- `engine-v1.3.js`, `bomb-whistle-v1.3.js`, `explosion-1-v1.3.js`, `explosion-2-v1.3.js`, `explosion-3-v1.3.js`, `flak-fire-1-v1.3.js`, `flak-fire-2-v1.3.js`, `base-alarm-v1.3.js`, `siren-v1.3.js`: the same sounds embedded as base64, so they play when `index.html` is opened straight from disk
+- `engine.mp3`, `bomb-whistle.mp3`, `explosion-1.mp3`, `explosion-2.mp3`, `explosion-3.mp3`, `flak-fire-1.mp3`, `flak-fire-2.mp3`, `base-alarm.mp3`, `siren.mp3`, `electric-blast.mp3`, `electric-blast-2.mp3`, `electric-blast-3.mp3`, `hydrogen-blast.mp3`, `artillery.mp3`, `dynamite.mp3`, `fanfare.mp3`: the recorded sounds
+- `engine-v1.3.js`, `bomb-whistle-v1.3.js`, `explosion-1-v1.3.js`, `explosion-2-v1.3.js`, `explosion-3-v1.3.js`, `flak-fire-1-v1.3.js`, `flak-fire-2-v1.3.js`, `base-alarm-v1.3.js`, `siren-v1.3.js`, `electric-blast-v1.3.js`, `electric-blast-2-v1.3.js`, `electric-blast-3-v1.3.js`, `hydrogen-blast-v1.3.js`, `artillery-v1.3.js`, `dynamite-v1.3.js`, `fanfare-v1.3.js`: the same sounds embedded as base64, so they play when `index.html` is opened straight from disk
 - `style-v1.3.css`: page styling
 
 The folder and the `-v1.3` file names include the version number. For a new version:

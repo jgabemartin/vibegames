@@ -1,7 +1,8 @@
 // SkyRaider sound effects, made with the Web Audio API. The engine, the bomb whistle, the
 // explosions, the flak guns firing and the camp alarm are recorded clips embedded as base64
 // (engine-v1.3.js, bomb-whistle-v1.3.js, explosion-1/2/3-v1.3.js, flak-fire-1/2-v1.3.js,
-// base-alarm-v1.3.js, siren-v1.3.js);
+// base-alarm-v1.3.js, siren-v1.3.js, electric-blast-v1.3.js, electric-blast-2-v1.3.js, electric-blast-3-v1.3.js,
+// hydrogen-blast-v1.3.js, artillery-v1.3.js, dynamite-v1.3.js, fanfare-v1.3.js);
 // everything else is made in code. Until the clips are decoded, coded versions play instead.
 const Sfx = (() => {
   const MUTE_KEY = "skyRaiderMuted";
@@ -12,6 +13,16 @@ const Sfx = (() => {
   const SIREN_VOL = 0.3;
   const SIREN_FADE = 2; // seconds to fade out once the village is behind
   const ENGINE_SKIP = 2; // seconds of start-up at the front of engine.mp3 that aren't looped
+  const ELECTRIC_VOL = 0.9;
+  const HYDROGEN_VOL = 1;
+  const HYDROGEN_FADE_AT = 3; // the rumble runs 19 s; fade it after this many seconds
+  const DYNAMITE_VOL = 1;
+  const DYNAMITE_FADE_AT = 3; // the recording runs 20 s
+  const FANFARE_VOL = 0.45;
+  const FANFARE_FADE_IN = 1;
+  const FANFARE_FADE_OUT = 1.5;
+  const ARTILLERY_VOL = 0.5;
+  const ARTILLERY_GAP = 1; // at least this many seconds between artillery clips; gunshots fill in
 
   let ctx = null;
   let master = null;
@@ -24,6 +35,14 @@ const Sfx = (() => {
   let blasts = []; // [{ buf, start }]: decoded explosion clips and where each one starts
   let lastBlast = -1;
   let alarmClip = null; // { buf, start }: decoded base-alarm.mp3
+  // Final-target explosions: [{ buf, start }] decoded clips for the research station, the blimp depot
+  // and the munitions factory
+  const specials = { electric: [], hydrogen: [], dynamite: [] };
+  const lastSpecial = { electric: -1, hydrogen: -1, dynamite: -1 };
+  let fanfareBuf = null; // decoded fanfare.mp3, for the score screen
+  let fanfare = null; // { src, g } while it plays
+  let artilleryClip = null; // { buf, start }: decoded artillery.mp3, for guns around the final target
+  let lastArtillery = -99;
   let sirenBuf = null; // decoded siren.mp3
   let siren = null; // { src, g, on } while the siren is sounding
   let sirenWanted = false; // asked for before the clip finished decoding
@@ -127,6 +146,16 @@ const Sfx = (() => {
       });
     }
     if (typeof BASE_ALARM_MP3 !== "undefined") decodeEmbedded(BASE_ALARM_MP3, (buf) => (alarmClip = { buf, start: soundSpan(buf)[0] }));
+    const sparks = [
+      typeof ELECTRIC_BLAST_MP3 !== "undefined" && ELECTRIC_BLAST_MP3,
+      typeof ELECTRIC_BLAST_2_MP3 !== "undefined" && ELECTRIC_BLAST_2_MP3,
+      typeof ELECTRIC_BLAST_3_MP3 !== "undefined" && ELECTRIC_BLAST_3_MP3,
+    ];
+    for (const b64 of sparks) if (b64) decodeEmbedded(b64, (buf) => specials.electric.push({ buf, start: soundSpan(buf)[0] }));
+    if (typeof ARTILLERY_MP3 !== "undefined") decodeEmbedded(ARTILLERY_MP3, (buf) => (artilleryClip = { buf, start: soundSpan(buf)[0] }));
+    if (typeof FANFARE_MP3 !== "undefined") decodeEmbedded(FANFARE_MP3, (buf) => (fanfareBuf = buf));
+    if (typeof DYNAMITE_MP3 !== "undefined") decodeEmbedded(DYNAMITE_MP3, (buf) => specials.dynamite.push({ buf, start: soundSpan(buf)[0] }));
+    if (typeof HYDROGEN_BLAST_MP3 !== "undefined") decodeEmbedded(HYDROGEN_BLAST_MP3, (buf) => specials.hydrogen.push({ buf, start: soundSpan(buf)[0] }));
   }
 
   function playClip(buf, offset, dur, vol, rate = 1) {
@@ -319,6 +348,41 @@ const Sfx = (() => {
     if (big) noise("lowpass", 900, 100, 0.9, 0.5, 0.18);
   }
 
+  // A final-target structure blowing up with its own recorded sound: a clip of the kind picked at
+  // random (never the same one twice running), at a slightly random pitch, faded after fadeAt
+  // seconds. It shares the four-at-once limit with the other explosions, and plays a regular
+  // one until the clips are decoded
+  function special(kind, vol, fadeAt) {
+    if (!ctx) return;
+    const clips = specials[kind];
+    if (!clips.length) {
+      boom(true);
+      return;
+    }
+    let i = Math.floor(Math.random() * clips.length);
+    if (i === lastSpecial[kind] && clips.length > 1) i = (i + 1) % clips.length;
+    lastSpecial[kind] = i;
+    const clip = clips[i];
+    const rate = 0.92 + Math.random() * 0.16;
+    playing = playing.filter((p) => p.end > ctx.currentTime);
+    if (playing.length >= 4) {
+      const old = playing.shift();
+      old.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    }
+    const p = playClip(clip.buf, clip.start, undefined, vol, rate);
+    p.g.gain.setTargetAtTime(0, ctx.currentTime + fadeAt, 0.5);
+    p.end = ctx.currentTime + (clip.buf.duration - clip.start) / rate;
+    playing.push(p);
+    tone("sine", 70, 28, 0.9, 0.5);
+  }
+
+  // The research station: one of three electrical explosions
+  const electric = () => special("electric", ELECTRIC_VOL, 2.5);
+  // The blimp depot: a deep hydrogen rumble
+  const hydrogen = () => special("hydrogen", HYDROGEN_VOL, HYDROGEN_FADE_AT);
+  // The munitions factory: dynamite going up
+  const dynamite = () => special("dynamite", DYNAMITE_VOL, DYNAMITE_FADE_AT);
+
   function splash() {
     noise("bandpass", 1800, 500, 0.4, 0.35, 0, 1.2);
     tone("sine", 600, 200, 0.15, 0.05);
@@ -340,6 +404,50 @@ const Sfx = (() => {
       return;
     }
     noise("lowpass", 700, 120, 0.18, 0.18, 0, 0.7);
+  }
+
+  // Guns firing around the final target: heavy artillery shots and impacts. With so many guns
+  // there, a new clip starts at most once a second and the regular gunshot fills the gaps
+  function artillery() {
+    if (!ctx) return;
+    if (!artilleryClip || ctx.currentTime - lastArtillery < ARTILLERY_GAP) {
+      flakFire();
+      return;
+    }
+    lastArtillery = ctx.currentTime;
+    const p = playClip(artilleryClip.buf, artilleryClip.start, undefined, ARTILLERY_VOL, 0.92 + Math.random() * 0.16);
+    p.g.gain.setTargetAtTime(0, ctx.currentTime + 2.5, 0.4);
+  }
+
+  // A victory fanfare under the score and rank: fades in, loops, and fades out on take-off.
+  // Calling it again while it plays does nothing, so the game can ask every frame
+  function fanfareOn() {
+    if (!ctx || !fanfareBuf || fanfare) return;
+    const t = ctx.currentTime;
+    const [a, b] = soundSpan(fanfareBuf);
+    const src = ctx.createBufferSource();
+    src.buffer = fanfareBuf;
+    src.loop = true;
+    src.loopStart = a;
+    src.loopEnd = b;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(FANFARE_VOL, t + FANFARE_FADE_IN);
+    src.connect(g);
+    g.connect(master);
+    src.start(t, a);
+    fanfare = { src, g };
+  }
+
+  function fanfareOff() {
+    if (!fanfare) return;
+    const f = fanfare;
+    fanfare = null;
+    const t = ctx.currentTime;
+    f.g.gain.cancelScheduledValues(t);
+    f.g.gain.setValueAtTime(f.g.gain.value, t);
+    f.g.gain.linearRampToValueAtTime(0, t + FANFARE_FADE_OUT);
+    f.src.stop(t + FANFARE_FADE_OUT + 0.05);
   }
 
   // An army camp comes into view
@@ -482,8 +590,8 @@ const Sfx = (() => {
 
   return {
     init, engineOn, setEngine, engineOff,
-    drop, boom, splash, flak, flakFire, alarm, sirenOn, sirenOff, hit, penalty, blimpDown, damage, planeHit, start, end,
-    musicOn, musicOff,
+    drop, boom, electric, hydrogen, dynamite, splash, flak, flakFire, artillery, alarm, sirenOn, sirenOff, hit, penalty, blimpDown, damage, planeHit, start, end,
+    musicOn, musicOff, fanfareOn, fanfareOff,
     toggleMute, isMuted: () => muted, sirenPlaying: () => sirenWanted,
   };
 })();
