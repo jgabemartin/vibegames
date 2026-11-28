@@ -4,8 +4,10 @@
   const W = canvas.width;
   const H = canvas.height;
   const VERSION = "1.9"; // keep in step with the folder and file names and the README change log
-  // Phones and tablets: a tap swings and on-screen buttons replace the keys (index.html sets the class)
+  // Phones and tablets: a tap swings and on-screen buttons replace the keys (index.html sets the class).
+  // On a phone the canvas is portrait (600 wide), so the title text is laid out in shorter lines
   const TOUCH = document.documentElement.classList.contains("touch");
+  const NARROW = W < 800;
 
   // ---- World constants (units: feet, seconds) ----
   // Home plate is the origin, +y points to center field, +x toward first base.
@@ -1185,7 +1187,8 @@
     if (play && ball && (mode === "inplay" || mode === "result")) {
       const d = Math.hypot(ball.x, ball.y);
       const lead = ball.phase === "stopped" ? 0 : Math.hypot(ball.vx, ball.vy) * 0.5;
-      tz = clamp(H / ((d + lead) * 1.3 + 150), 1.2, IDLE_CAM.zoom);
+      // Zoom out to keep the ball in view, by whichever side of the screen is tighter
+      tz = clamp(Math.min(H, W * 1.5) / ((d + lead) * 1.3 + 150), 1.2, IDLE_CAM.zoom);
       tx = ball.x * 0.6;
       ty = IDLE_CAM.y + (ball.y - IDLE_CAM.y) * 0.6;
     }
@@ -2014,8 +2017,8 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // Browser is holding audio: ask for a click or key before the intro
-    if (!introStarted && !Sfx.audioRunning()) {
+    // Browser is holding audio (or this is a phone): ask for a click, key or tap before the intro
+    if (!introStarted && (TOUCH || !Sfx.audioRunning())) {
       if (titleWait > 0.3) {
         ctx.globalAlpha = 0.7 + 0.3 * Math.sin(titleWait * 4);
         ctx.fillStyle = "#fff";
@@ -2053,22 +2056,27 @@
     let dy = reveal(TITLE_REVEAL.rules);
     ctx.font = "15px Segoe UI, Arial";
     ctx.fillStyle = "#ccc";
-    ctx.fillText(`${PITCHES_PER_ROUND} pitches per round. Score by placing hits in the shaded zones.`, W / 2, H / 2 - 14 + dy);
-    ctx.fillText(`${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes   ·   low = grounders, high = fly balls`, W / 2, H / 2 + 10 + dy);
-    ctx.fillText(TOUCH
-      ? "Buttons: Pause   ·   Sound   ·   L / R = switch sides   ·   Restart round"
-      : "H = switch sides   ·   P = pause   ·   M = mute   ·   R = restart round", W / 2, H / 2 + 34 + dy);
+    const rules = NARROW
+      ? [`${PITCHES_PER_ROUND} pitches per round.`, "Score by placing hits in the shaded zones.",
+        `${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes`, "Low = grounders, high = fly balls",
+        TOUCH ? "L / R = switch sides   ·   Restart = new round" : "H = switch sides   ·   R = restart round"]
+      : [`${PITCHES_PER_ROUND} pitches per round. Score by placing hits in the shaded zones.`,
+        `${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes   ·   low = grounders, high = fly balls`,
+        TOUCH ? "Buttons: Pause   ·   Sound   ·   L / R = switch sides   ·   Restart round"
+          : "H = switch sides   ·   P = pause   ·   M = mute   ·   R = restart round"];
+    const extra = (rules.length - 3) * 24; // push the lines below down to make room
+    rules.forEach((line, i) => ctx.fillText(line, W / 2, H / 2 - 14 + i * 24 + dy));
 
     dy = reveal(TITLE_REVEAL.hand);
     ctx.fillStyle = "#ffd666";
     ctx.font = "bold 17px Segoe UI, Arial";
-    ctx.fillText(`Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed   ·   ${TOUCH ? "tap L / R" : "press H"} to switch`, W / 2, H / 2 + 76 + dy);
+    ctx.fillText(`Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed   ·   ${TOUCH ? "tap L / R" : "press H"} to switch`, W / 2, H / 2 + 76 + extra + dy);
 
     dy = reveal(TITLE_REVEAL.space);
     if (t > TITLE_REVEAL.space + TITLE_FADE) ctx.globalAlpha = 0.75 + 0.25 * Math.sin((t - TITLE_REVEAL.space) * 4);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 22px Segoe UI, Arial";
-    ctx.fillText(TOUCH ? "Tap to step into the box" : "Press Space to step into the box", W / 2, H / 2 + 124 + dy);
+    ctx.fillText(TOUCH ? "Tap to step into the box" : "Press Space to step into the box", W / 2, H / 2 + 124 + extra + dy);
     ctx.globalAlpha = 1;
   }
 
@@ -2142,7 +2150,7 @@
     while (acc >= STEP) {
       if (mode !== "title") update(STEP);
       // Title text waits for the organ when the browser is holding audio
-      else if (introStarted || Sfx.audioRunning()) titleT += STEP;
+      else if (introStarted || (!TOUCH && Sfx.audioRunning())) titleT += STEP;
       else titleWait += STEP;
       acc -= STEP;
     }
@@ -2159,10 +2167,14 @@
     if (name === "main") {
       // Space or a tap on the field: start, swing, or next round
       if (paused) return;
-      // While audio is blocked, the first press starts the organ intro instead
-      const gated = mode === "title" && !introStarted && !Sfx.audioRunning();
+      // While audio is blocked, the first press starts the organ intro instead. On a phone the
+      // first tap always does: the organ may have "played" silently, so it starts again from the top
+      const gated = mode === "title" && !introStarted && (TOUCH || !Sfx.audioRunning());
       Sfx.unlock();
-      if (gated) introStarted = true;
+      if (gated) {
+        introStarted = true;
+        if (TOUCH) Sfx.restartOrgan();
+      }
       else if (mode === "title") {
         Sfx.stopOrgan();
         startRound();

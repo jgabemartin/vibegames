@@ -64,6 +64,16 @@ const Sfx = (() => {
     else organWanted = true;
   }
 
+  // Start the organ again from the top. On a phone the first tap does this: the phone may have
+  // let it "play" silently before then
+  function restartOrgan() {
+    if (organPlay) {
+      organPlay.src.stop();
+      organPlay = null;
+    }
+    organIntro();
+  }
+
   // Cut the organ short with a quick fade
   function stopOrgan() {
     organWanted = false;
@@ -350,5 +360,5 @@ const Sfx = (() => {
     });
   }
 
-  return { unlock, audioRunning, toggleMute, setPaused, roundOver, organIntro, stopOrgan, pitchRelease,swing, hit, ballFlight, stopFlight, groundImpact, wallHit, catcherMitt, throwBall, glove, foul, homeRun };
+  return { unlock, audioRunning, toggleMute, setPaused, roundOver, organIntro, restartOrgan, stopOrgan, pitchRelease,swing, hit, ballFlight, stopFlight, groundImpact, wallHit, catcherMitt, throwBall, glove, foul, homeRun };
 })();

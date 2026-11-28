@@ -131,9 +131,32 @@ html.touch #touch-buttons button:active {
   background: rgba(60, 66, 84, 0.9);
 }
 
-/* The field is landscape: ask for the phone to be turned */
-@media (orientation: portrait) {
-  html.touch #rotate {
+/* Phones: a tall field with the buttons in a row underneath. The canvas keeps its shape
+   and shrinks to whichever limit it meets first */
+html.phone #stage {
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.phone canvas {
+  width: auto;
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 58px);
+}
+
+html.phone #touch-buttons {
+  flex-direction: row;
+  gap: 8px;
+}
+
+html.phone #touch-buttons button {
+  width: 80px;
+  padding: 9px 4px;
+}
+
+/* A phone is played upright: ask for it to be turned back if it's held sideways */
+@media (orientation: landscape) {
+  html.phone #rotate {
     display: flex;
     position: fixed;
     inset: 0;

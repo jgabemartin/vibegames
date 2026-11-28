@@ -12,7 +12,9 @@ Open `index.html` in a browser. Nothing to install and no server needed.
 2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
 3. Open **Batting Practice** from your home screen. It runs full screen, like an app, and works offline once it's been opened.
 
-On a phone, hold it sideways: the field is landscape, and the game asks you to turn the phone if it's upright. **Tap anywhere on the field** to start, swing and go to the next round. Buttons beside the field (under it on a tablet) replace the keys:
+On a phone, hold it upright: the field is drawn tall to fill the screen, with the buttons in a row underneath, and the game asks you to turn the phone back if it's sideways. A tablet shows the wider landscape field, with the buttons beside or under it.
+
+**Tap anywhere on the field.** The first tap starts the ballpark organ and the title, the next one steps into the box, and after that a tap swings or goes to the next round. The buttons replace the keys:
 
 | Button | Action |
 |---|---|
@@ -176,7 +178,7 @@ As in real batting practice, the ball comes back in after every pitch:
 
 ### 1.9: Organ intro and a recorded bat crack
 
-- Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. It fills the screen in landscape, asks you to turn the phone when it's upright, and works offline. See "On an iPhone" above.
+- Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. On a phone it's played upright, with a tall field shaped to fill the screen. Tablets get the landscape field. The first tap starts the organ intro. It works offline. See "On an iPhone" above.
 - A ballpark organ riff (about 14 seconds) plays when the page opens. While it plays, the title screen builds up in steps:
   - the game name flashes in
   - then the rules and controls
@@ -278,7 +280,7 @@ For the home-screen app (served by GitHub Pages), outside this folder:
 - `../batting-practice/`: the fixed address. Its `index.html` forwards to the current version folder. It also holds the app manifest (`manifest.webmanifest`: name, colors, full-screen) and the app icons (`icon-180.png`, `icon-192.png`, `icon-512.png`).
 - `../sw.js`: the offline cache. It lists every Batting Practice file to keep on the phone.
 
-Test flag: add `?touch` to the address to see the phone layout and touch controls on a computer.
+Test flags: add `?phone` to the address to see the upright phone layout on a computer, or `?touch` for the tablet layout with touch controls.
 
 The folder and the `-v1.9` file names include the version number. For a new version:
 

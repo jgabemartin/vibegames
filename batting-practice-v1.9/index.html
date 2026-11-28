@@ -14,8 +14,15 @@
 <link rel="manifest" href="../batting-practice/manifest.webmanifest">
 <link rel="apple-touch-icon" href="../batting-practice/icon-180.png">
 <script>
-  // Phones and tablets get the touch layout (?touch forces it, for testing on a computer)
-  if (matchMedia("(pointer: coarse)").matches || /[?&]touch\b/.test(location.search)) document.documentElement.classList.add("touch");
+  // Phones and tablets get the touch layout; phones also get a tall portrait field.
+  // ?touch and ?phone force them, for testing on a computer
+  (() => {
+    const q = location.search, root = document.documentElement.classList;
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    const phone = /[?&]phone\b/.test(q) || (coarse && Math.min(screen.width, screen.height) < 500);
+    if (phone || coarse || /[?&]touch\b/.test(q)) root.add("touch");
+    if (phone) root.add("phone");
+  })();
 </script>
 <link rel="stylesheet" href="style-v1.9.css">
 </head>
@@ -24,6 +31,15 @@
     <h1>Batting Practice <small>v1.9</small></h1>
     <div id="stage">
       <canvas id="game" width="960" height="640"></canvas>
+      <script>
+        // On a phone the field is portrait, shaped to the screen once the notch, home bar and button row are allowed for
+        if (document.documentElement.classList.contains("phone")) {
+          const c = document.getElementById("game");
+          const long = Math.max(screen.width, screen.height), short = Math.min(screen.width, screen.height);
+          c.width = 600;
+          c.height = Math.round(600 * Math.min(2.1, Math.max(1.4, (long - 160) / short)));
+        }
+      </script>
       <div id="touch-buttons">
         <button type="button" data-act="pause">Pause</button>
         <button type="button" data-act="sound" id="sound-btn">Sound on</button>
@@ -48,7 +64,7 @@
     </p>
     <p id="instructions">20 pitches per round (taken pitches and fouls don't count) — score by placing hits in the shaded zones: hole in the infield +2, base hit +3, gapper +5, down the line +5, off the wall +6, home run +10. Space to swing (early pulls, late pushes the other way; low pitches go on the ground, high pitches in the air). H to switch between right- and left-handed, P to pause, M to mute, R to restart the round.</p>
   </div>
-  <div id="rotate">Turn your phone sideways to play</div>
+  <div id="rotate">Turn your phone upright to play</div>
   <script src="bat-hit-v1.9.js"></script>
   <script src="organ-intro-v1.9.js"></script>
   <script src="sfx-v1.9.js"></script>
