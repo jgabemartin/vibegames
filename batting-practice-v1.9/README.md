@@ -181,6 +181,7 @@ As in real batting practice, the ball comes back in after every pitch:
 - The organ now keeps playing after you step into the box, and fades out as the first pitch is thrown.
 - On a phone, the scoreboard and the timing meter are drawn larger so their text is readable, and they sit along the bottom of the field. To leave more room for play, the scoreboard drops the zone key and the strike-zone panel shows only the early/late timing meter. The view is fitted above them, from the mound down to the catcher. The field's shaded zones still show their points.
 - On iPhone the organ now starts when your finger lifts off the first tap, which is when iPhone allows sound to begin.
+- On a phone, the title screen's text is about 45% larger and set in shorter lines, so the rules are easy to read.
 - Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. On a phone it's played upright, with a tall field shaped to fill the screen. Tablets get the landscape field. The first tap starts the organ intro. It works offline. See "On an iPhone" above.
 - A ballpark organ riff (about 14 seconds) plays when the page opens. While it plays, the title screen builds up in steps:
   - the game name flashes in

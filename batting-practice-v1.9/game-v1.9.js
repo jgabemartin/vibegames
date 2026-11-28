@@ -2054,7 +2054,7 @@
       if (titleWait > 0.3) {
         ctx.globalAlpha = 0.7 + 0.3 * Math.sin(titleWait * 4);
         ctx.fillStyle = "#fff";
-        ctx.font = "bold 26px Segoe UI, Arial";
+        ctx.font = `bold ${NARROW ? 38 : 26}px Segoe UI, Arial`;
         ctx.fillText(TOUCH ? "Tap to start" : "Click or press any key to start", W / 2, H / 2);
         ctx.globalAlpha = 1;
       }
@@ -2065,8 +2065,13 @@
     const flashing = t < 2.2;
     const lit = !flashing || Math.floor(t / 0.18) % 2 === 0;
     const pop = flashing ? 1 + 0.12 * (1 - t / 2.2) : 1;
+    // On a phone the whole field is shrunk to fit the screen, so the text is drawn larger, in shorter
+    // lines, and starts higher up to stay clear of the panels at the bottom
+    const ts = NARROW ? 1.45 : 1;
+    const font = (px, bold = false) => `${bold ? "bold " : ""}${Math.round(px * ts)}px Segoe UI, Arial`;
+    const titleY = NARROW ? H * 0.22 : H / 2 - 90;
     ctx.save();
-    ctx.translate(W / 2, H / 2 - 90);
+    ctx.translate(W / 2, titleY);
     ctx.scale(pop, pop);
     ctx.globalAlpha = lit ? 1 : 0.15;
     ctx.fillStyle = flashing && lit ? "#ffd666" : "#fff";
@@ -2074,9 +2079,9 @@
     ctx.fillText("BATTING PRACTICE", 0, 0);
     ctx.restore();
     ctx.globalAlpha = lit ? 1 : 0.15;
-    ctx.font = "bold 16px Segoe UI, Arial";
+    ctx.font = font(16, true);
     ctx.fillStyle = "#9fe3ff";
-    ctx.fillText(`v${VERSION}`, W / 2, H / 2 - 56);
+    ctx.fillText(`v${VERSION}`, W / 2, titleY + 34 * ts);
 
     // Each later line fades in and rises into place
     const reveal = (start) => {
@@ -2086,29 +2091,36 @@
     };
 
     let dy = reveal(TITLE_REVEAL.rules);
-    ctx.font = "15px Segoe UI, Arial";
+    ctx.font = font(15);
     ctx.fillStyle = "#ccc";
     const rules = NARROW
-      ? [`${PITCHES_PER_ROUND} pitches per round.`, "Score by placing hits in the shaded zones.",
-        `${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes`, "Low = grounders, high = fly balls",
-        TOUCH ? "L / R = switch sides   ·   Restart = new round" : "H = switch sides   ·   R = restart round"]
+      ? [`${PITCHES_PER_ROUND} pitches per round.`, "Score by placing hits", "in the shaded zones.",
+        `${TOUCH ? "Tap" : "Space"} = swing.`, "Early pulls, late pushes.", "Low = grounders, high = fly balls."]
       : [`${PITCHES_PER_ROUND} pitches per round. Score by placing hits in the shaded zones.`,
         `${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes   ·   low = grounders, high = fly balls`,
         TOUCH ? "Buttons: Pause   ·   Sound   ·   L / R = switch sides   ·   Restart round"
           : "H = switch sides   ·   P = pause   ·   M = mute   ·   R = restart round"];
-    const extra = (rules.length - 3) * 24; // push the lines below down to make room
-    rules.forEach((line, i) => ctx.fillText(line, W / 2, H / 2 - 14 + i * 24 + dy));
+    const lineH = 24 * ts;
+    const rulesY = titleY + 76 * ts;
+    rules.forEach((line, i) => ctx.fillText(line, W / 2, rulesY + i * lineH + dy));
+    let y = rulesY + (rules.length - 1) * lineH + 42 * ts; // the lines below follow the rules
 
     dy = reveal(TITLE_REVEAL.hand);
     ctx.fillStyle = "#ffd666";
-    ctx.font = "bold 17px Segoe UI, Arial";
-    ctx.fillText(`Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed   ·   ${TOUCH ? "tap L / R" : "press H"} to switch`, W / 2, H / 2 + 76 + extra + dy);
+    ctx.font = font(17, true);
+    const side = `Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed`;
+    if (NARROW) {
+      ctx.fillText(side, W / 2, y + dy);
+      y += 28 * ts;
+      ctx.fillText(TOUCH ? "Tap L / R to switch" : "Press H to switch", W / 2, y + dy);
+    } else ctx.fillText(`${side}   ·   ${TOUCH ? "tap L / R" : "press H"} to switch`, W / 2, y + dy);
+    y += 48 * ts;
 
     dy = reveal(TITLE_REVEAL.space);
     if (t > TITLE_REVEAL.space + TITLE_FADE) ctx.globalAlpha = 0.75 + 0.25 * Math.sin((t - TITLE_REVEAL.space) * 4);
     ctx.fillStyle = "#fff";
-    ctx.font = "bold 22px Segoe UI, Arial";
-    ctx.fillText(TOUCH ? "Tap to step into the box" : "Press Space to step into the box", W / 2, H / 2 + 124 + extra + dy);
+    ctx.font = font(22, true);
+    ctx.fillText(TOUCH ? "Tap to step into the box" : "Press Space to step into the box", W / 2, y + dy);
     ctx.globalAlpha = 1;
   }
 
