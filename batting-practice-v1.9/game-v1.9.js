@@ -54,12 +54,14 @@
     { name: "1B", deg: 31, r: 100, speed: 18, react: 0.45, ring: 22 },
   ];
   const OUTFIELDERS = [
-    { name: "LF", deg: -27, r: 280, speed: 25, react: 0.5, ring: 75 },
-    { name: "CF", deg: 0, r: 310, speed: 27, react: 0.5, ring: 75 },
-    { name: "RF", deg: 27, r: 280, speed: 25, react: 0.5, ring: 75 },
+    { name: "LF", deg: -27, r: 280, speed: 22.5, react: 0.5, ring: 67.5 },
+    { name: "CF", deg: 0, r: 310, speed: 24.3, react: 0.5, ring: 67.5 },
+    { name: "RF", deg: 27, r: 280, speed: 22.5, react: 0.5, ring: 67.5 },
   ];
   const FIELDERS = [...INFIELDERS, ...OUTFIELDERS];
   const CATCH_Z = 5; // fielders catch the ball as it comes down through this height
+  const GLOVE_Z = 4; // a ball on the ground (or bouncing lower than this) can be scooped up
+  const GLOVE_REACH = 3; // ft from a running fielder to a ball he can pick up
   const GAPS = [[-25, -18], [-6, 6], [18, 25]];
   // Outfield gaps between LF and CF and between CF and RF: hard-hit balls landing here earn extra
   const OF_GAPS = [[-19, -8], [8, 19]];
@@ -198,7 +200,8 @@
     return best && { fielder: best.fielder, x: c.x, y: c.y, t: c.t };
   }
 
-  // The fielder nearest the landing spot chases a ball he can't catch
+  // A ball in the air that drops in: whoever can get to the landing spot first runs after it,
+  // and picks it up once it's down (an infielder on a blooper, an outfielder on anything deeper)
   function findChaser(sim) {
     if (play.launch < 10 || !isFair(sim.land.x, sim.land.y)) return null;
     let { x, y } = sim.land;
@@ -208,38 +211,95 @@
       y *= (wd - 4) / r;
     }
     let best = null;
-    for (const f of OUTFIELDERS) {
+    for (const f of FIELDERS) {
       const h = fielderHome(f);
-      const d = Math.hypot(x - h.x, y - h.y);
+      const need = f.react + Math.hypot(x - h.x, y - h.y) / f.speed;
+      if (!best || need < best.need) best = { fielder: f, need };
+    }
+    return { fielder: best.fielder, land: { x, y }, done: false };
+  }
+
+  // A grounder that gets through the infield: the outfielder on that side charges it
+  function findRollerChaser(b) {
+    const th = angleOf(b.vx, b.vy);
+    if (Math.abs(th) > FOUL_ANGLE) return null;
+    let best = null;
+    for (const f of OUTFIELDERS) {
+      const h = fielderHome(f), on = polar(f.r * 0.8, th);
+      const d = Math.hypot(on.x - h.x, on.y - h.y);
       if (!best || d < best.d) best = { fielder: f, d };
     }
-    return best && { fielder: best.fielder, x, y };
+    return { fielder: best.fielder, land: null, done: false };
   }
 
-  // A grounder hit into an infielder's area: he moves over to the ball's path and fields it there
+  // Where a grounder will be, step by step (the same physics as the real ball), until it's past the infield
+  function groundPath(b) {
+    const s = { ...b }, pts = [];
+    let t = 0, rolling = false;
+    while (t < 6) {
+      if (!rolling) {
+        airStep(s, STEP);
+        if (s.z <= 0 && s.vz < 0) {
+          s.z = 0;
+          s.vz = -s.vz * BOUNCE[surfaceAt(s.x, s.y)];
+          s.vx *= 0.72;
+          s.vy *= 0.72;
+          if (s.vz < 5) {
+            s.vz = 0;
+            rolling = true;
+          }
+        }
+      } else {
+        const sp = Math.hypot(s.vx, s.vy);
+        const ns = Math.max(0, sp - ROLL_DECEL[surfaceAt(s.x, s.y)] * STEP);
+        if (ns < 0.4) break;
+        s.vx *= ns / sp;
+        s.vy *= ns / sp;
+        s.x += s.vx * STEP;
+        s.y += s.vy * STEP;
+      }
+      t += STEP;
+      pts.push({ t, x: s.x, y: s.y, z: s.z });
+      if (Math.hypot(s.x, s.y) > 175) break;
+    }
+    return pts;
+  }
+
+  // A grounder an infielder can get to: the first point on its path that one of them can reach
+  // in time (reaction plus running). Easy rollers are fielded; only hard grounders find a hole
   function findFielder(b) {
     if (play.launch >= 10) return null;
-    const d = toDeg(angleOf(b.vx, b.vy));
-    const z = infieldZoneAt(d);
-    if (z.kind !== "fielder") return null;
-    const home = fielderHome(z.fielder);
-    const ux = Math.sin(rad(d)), uy = Math.cos(rad(d));
-    const along = (home.x - b.x) * ux + (home.y - b.y) * uy;
-    return { fielder: z.fielder, x: b.x + ux * along, y: b.y + uy * along, along, x0: b.x, y0: b.y, ux, uy };
+    for (const pt of groundPath(b)) {
+      if (pt.z > GLOVE_Z || !isFair(pt.x, pt.y)) continue;
+      const r = Math.hypot(pt.x, pt.y);
+      if (r < 50) continue; // too close to the plate for the infield to come in on
+      let best = null;
+      for (const f of INFIELDERS) {
+        if (r > f.r + 25) continue; // he doesn't chase it into the outfield
+        const h = fielderHome(f);
+        const need = f.react + Math.hypot(pt.x - h.x, pt.y - h.y) / f.speed;
+        if (need <= pt.t && (!best || need < best.need)) best = { fielder: f, need };
+      }
+      if (best) return { fielder: best.fielder, x: pt.x, y: pt.y, t: pt.t };
+    }
+    return null;
   }
 
-  // How much of an outfielder's circle he covers on this ball. Hard, low line drives give him
-  // less time to react (down to 55% for a 110+ mph liner at 10°); high flies that hang in the
-  // air give him time to run farther (from 4.5 s of hang time, up to 140% at 6.5 s or more).
+  // How much of an outfielder's circle he covers on this ball. Line drives give him less time to
+  // react: the range starts shrinking above 75 mph and below 32°, down to 55% for a 105+ mph liner
+  // at 16° or lower. High flies that hang in the air give him time to run farther (from 4.5 s of
+  // hang time, up to 140% at 6.5 s or more).
   function rangeFactor(ev, launch, hangT) {
-    const hard = clamp((ev - 85) / 25, 0, 1);
-    const low = clamp((32 - launch) / 22, 0, 1);
+    const hard = clamp((ev - 75) / 30, 0, 1);
+    const low = clamp((32 - launch) / 16, 0, 1);
     const hang = clamp((hangT - 4.5) / 2, 0, 1);
     return (1 - 0.45 * hard * low) * (1 + 0.4 * hang);
   }
 
+  // A fielder making a play on this ball at a known spot: catching it, or fielding a grounder.
+  // (A fielder chasing a ball that dropped in moves on his own; see stepPursuit.)
   function fieldingTarget() {
-    return play && (play.catch || play.chase || play.field);
+    return play && (play.catch || play.field);
   }
 
   // Where a fielder is drawn right now: at his spot, running toward the ball, or wherever
@@ -253,10 +313,8 @@
     const dx = target.x - home.x, dy = target.y - home.y;
     const d = Math.hypot(dx, dy);
     if (d < 0.01) return home;
-    // A catcher paces his run to arrive as the ball comes down; a chaser just runs flat out
-    const run = target === play.catch
-      ? d * clamp((play.airT - f.react) / Math.max(0.1, target.t - f.react), 0, 1)
-      : Math.min(d, Math.max(0, play.airT - f.react) * f.speed);
+    // He paces his run to get there just as the ball does
+    const run = d * clamp((play.airT - f.react) / Math.max(0.1, target.t - f.react), 0, 1);
     return { x: home.x + (dx / d) * run, y: home.y + (dy / d) * run };
   }
 
@@ -303,6 +361,7 @@
     let holder, phase = "hold";
     if (play.decided === "out") holder = play.catch.fielder;
     else if (play.fielded) holder = play.field.fielder;
+    else if (play.pickedUp) holder = play.pickedUp;
     else {
       holder = nearestFielder(ball.x, ball.y, FIELDERS);
       phase = "fetch";
@@ -378,6 +437,7 @@
   function walkHome(dt) {
     for (const [f, p] of displaced) {
       if (ret && (f === ret.holder || f === ret.target)) continue;
+      if (!ret && play && play.pursuit && play.pursuit.fielder === f) continue; // still after the ball
       const h = fielderHome(f);
       const dx = h.x - p.x, dy = h.y - p.y, d = Math.hypot(dx, dy);
       const step = JOG_SPEED * dt;
@@ -673,7 +733,8 @@
       hrDist: 0,
       airT: 0, // seconds since contact
       catch: null,
-      chase: null,
+      pursuit: null, // fielder running after a ball that got through or dropped in
+      pickedUp: null, // the fielder who scooped it up
       field: null, // grounder an infielder will field
       fielded: false,
       rangeK: 1, // outfield range on this ball, as a share of the full circle
@@ -685,8 +746,8 @@
     const sim = presim(ball);
     play.rangeK = rangeFactor(ev, launch, sim.t);
     play.catch = findCatch(sim);
-    if (!play.catch) play.chase = findChaser(sim);
     play.field = findFielder(ball);
+    if (!play.catch && !play.field) play.pursuit = launch >= 10 ? findChaser(sim) : findRollerChaser(ball);
     const flightT = play.catch ? play.catch.t : sim.t;
     if (launch > 4 && flightT > 0.5) Sfx.ballFlight(flightT, Math.min(1, sim.apex / flightT));
     setMode("inplay");
@@ -787,7 +848,7 @@
     }
     // A grounder reaches the infielder playing it: it stops in his glove
     const fd = play.field;
-    if (fd && (ball.x - fd.x0) * fd.ux + (ball.y - fd.y0) * fd.uy >= fd.along) {
+    if (fd && !play.fielded && play.airT >= fd.t - 1e-6) {
       ball.x = fd.x;
       ball.y = fd.y;
       ball.z = 0;
@@ -871,6 +932,47 @@
     }
   }
 
+  // A fielder runs after a ball that dropped in or got through the infield, and scoops it up.
+  // On a ball in the air he heads for where it will come down (but can't quite get there; if he
+  // could, he'd have caught it), then chases it down as it bounces and rolls
+  function stepPursuit(dt) {
+    const pu = play.pursuit;
+    if (!pu || pu.done || !ball || ball.phase === "stopped") return;
+    if (play.decided === "foul" || play.decided === "hr") return;
+    const f = pu.fielder;
+    if (play.airT < f.react) return;
+    if (!displaced.has(f)) {
+      const h = fielderHome(f);
+      displaced.set(f, { x: h.x, y: h.y });
+    }
+    const p = displaced.get(f);
+    let tx, ty, stopShort = 0;
+    if (ball.phase === "air" && !play.bounced && pu.land) {
+      tx = pu.land.x;
+      ty = pu.land.y;
+      stopShort = 12;
+    } else {
+      // Run at where the ball is about to be
+      tx = ball.x + ball.vx * 0.3;
+      ty = ball.y + ball.vy * 0.3;
+    }
+    const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+    const step = Math.min(f.speed * dt, Math.max(0, d - stopShort));
+    if (d > 0.01) {
+      p.x += (dx / d) * step;
+      p.y += (dy / d) * step;
+    }
+    // Scoop it up once it's down and within reach (a grounder only after it's through the infield)
+    const down = play.launch < 10 ? Math.hypot(ball.x, ball.y) > INFIELD_CHECK_R + 10 : play.bounced;
+    if (down && ball.z < GLOVE_Z && Math.hypot(ball.x - p.x, ball.y - p.y) < GLOVE_REACH) {
+      Object.assign(ball, { x: p.x, y: p.y, z: 0, vx: 0, vy: 0, vz: 0, phase: "stopped" });
+      pu.done = true;
+      play.pickedUp = f;
+      Sfx.stopFlight();
+      Sfx.catcherMitt();
+    }
+  }
+
   // Decide which scoring zone a finished batted ball earned.
   // Returns { zone, label } where zone is a ZONES key, or null for no points.
   function scorePlay() {
@@ -891,7 +993,8 @@
       const c = play.infieldCross;
       if (!c) return { zone: null, label: "INFIELD OUT" };
       const z = infieldZoneAt(c.deg);
-      if (z.kind === "fielder") return { zone: null, label: `GROUNDED OUT TO ${z.fielder.name}` };
+      // Nobody got to it: a hit, even if it went right past a fielder's spot
+      if (z.kind === "fielder") return { zone: "gap", label: "THROUGH THE INFIELD" };
       return { zone: z.kind, label: ZONES[z.kind].label };
     }
 
@@ -1049,6 +1152,7 @@
         break;
       case "inplay":
         stepBall(dt);
+        stepPursuit(dt);
         if (play.endTimer !== null) play.endTimer -= dt;
         if (ball.phase === "stopped" && play.decided !== "hr" && play.decided !== "foul") finishPlay();
         else if (ball.phase === "stopped" && play.decided === "hr") {
@@ -1312,7 +1416,7 @@
       const p = fielderPos(f);
       const caught = ret
         ? ret.phase === "hold" && ret.holder === f
-        : play && ((play.decided === "out" && play.catch.fielder === f) || (play.fielded && play.field.fielder === f));
+        : play && ((play.decided === "out" && play.catch.fielder === f) || (play.fielded && play.field.fielder === f) || play.pickedUp === f);
       // Face home while waiting, the ball while running, and his throwing target while holding it
       const target = fieldingTarget();
       let a;
@@ -1321,6 +1425,7 @@
         a = Math.atan2(t.y - p.y, t.x - p.x);
       } else if (ret && ball) a = Math.atan2(ball.y - p.y, ball.x - p.x);
       else if (target && target.fielder === f && (mode === "inplay" || mode === "result")) a = Math.atan2(target.y - p.y, target.x - p.x);
+      else if (play && play.pursuit && play.pursuit.fielder === f && ball && (mode === "inplay" || mode === "result")) a = Math.atan2(ball.y - p.y, ball.x - p.x);
       else a = Math.atan2(-p.y, -p.x);
       const glove = { x: p.x + Math.cos(a + 0.7) * s * 0.9, y: p.y + Math.sin(a + 0.7) * s * 0.9 };
       blob(p.x, p.y, s * 0.75, s * 0.75, 0, "rgba(244,244,244,0.92)", "#2d5fa8");

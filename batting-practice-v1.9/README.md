@@ -100,7 +100,7 @@ The field is shaded to show what each kind of hit is worth:
 
 How a hit is scored:
 
-- **Ground balls** count by where they pass the infielders, about 120 ft from home.
+- **Ground balls** that get past the infielders count by where they pass them, about 120 ft from home. One hit hard enough to get right past an infielder scores +2 as **Through the infield**.
 - **Balls in the air** count by where they first land.
 - **Balls that roll to the wall** don't count as off the wall. They score by where they first landed.
 - **The wall** is 330 ft down each line and 400 ft to center.
@@ -112,24 +112,30 @@ Seven imaginary fielders play defense:
 - **Infield:** 3B, SS, 2B and 1B.
 - **Outfield:** LF, CF and RF.
 
-Each fielder covers an unseen circle of range around his spot, about 22 ft for infielders and 75 ft for outfielders. A ball in the air that lands inside an outfielder's range is caught, and one that lands outside all of them is a hit. There's no pitcher or catcher fielding. All outs score **0 points**:
+They play it like real batting practice: they field the easy ones and go get everything else. There's no pitcher or catcher fielding. All outs score **0 points**:
 
-- **Ground out:** a ground ball hit toward an infielder. He moves over to the ball's path and the ball stops in his glove.
-- **Infield out:** a ground ball that stops before it gets past the infielders.
+- **Ground out:** an infielder fields any grounder he can get to in time. Each reacts in about half a second, then runs about 18–20 ft/s, charging slow rollers and ranging to his left or right. Easy grounders are outs. Only grounders hit hard enough to beat him get through for a hit.
+- **Infield out:** a weak dribbler that dies in front of the plate, too close for the infielders to come in on.
 - **Fly out, line out or pop out:** a fielder catches the ball in the air.
-  - **Outfielders** catch any ball that would land inside their range.
-  - **Hard, low line drives shrink that circle.** The harder the ball is hit (above about 85 mph) and the flatter it's hit (below about 30°), the less time the outfielders have to react. A 110 mph liner cuts their range to just over half.
+  - **Outfielders** catch any ball that would land inside their range, an unseen circle reaching about 67 ft out from each one's spot.
+  - **Line drives shrink that circle.** The harder the ball is hit (above about 75 mph) and the flatter it's hit (below about 32°), the less time the outfielders have to react. A 105 mph liner at 16° or lower cuts their range to just over half.
   - **High flies that hang in the air grow it.** A ball that stays up longer than about 4.5 seconds gives the outfielders time to run farther, up to 40% more range at 6.5 seconds or more.
   - **Infielders** catch short balls in the air (landing within about 150 ft) if they can run there in time. Each reacts in about half a second, then runs about 18–20 ft/s, so the longer a pop-up hangs, the more ground they cover.
 - **Easy out:** a short ball in the air that comes down within about 75 ft of home.
 
 A ball that reaches the wall or goes over it can't be caught.
 
+Hits get chased down too:
+
+- **A grounder that gets through the infield:** the outfielder on that side charges it and scoops it up.
+- **A ball that drops in:** whoever can get to the spot first runs after it. That's an infielder on a blooper, and an outfielder on anything deeper. He picks it up as it bounces and rolls, even when it's over his head and heading for the wall.
+- Chasing a hit down doesn't change its score. Hits in the air still count by where they first land.
+
 ### Throwing the ball back
 
 As in real batting practice, the ball comes back in after every pitch:
 
-- A fielder who caught or fielded the ball already has it. Otherwise the nearest fielder runs to it.
+- A fielder who caught, fielded or chased down the ball already has it. If it stopped before he got there, the nearest fielder runs to it.
 - **Outfielders** throw to the nearest infielder, who relays it to the pitcher.
 - **Infielders** throw straight to the pitcher.
 - On a **miss or a taken pitch**, the catcher throws it back.
@@ -140,7 +146,7 @@ As in real batting practice, the ball comes back in after every pitch:
 
 - Hard line drives shrink the outfielders' range and open up the purple gaps for +5.
 - Lay off pitches you don't like. Taken pitches and fouls don't use up any of your 20.
-- Aim for the open grass between, in front of, or behind the outfielders. High fly balls are usually caught. Line drives and well-placed grounders are more reliable ways to score.
+- Aim for the open grass between, in front of, or behind the outfielders. High fly balls are usually caught. Line drives and hard grounders are more reliable ways to score. Soft grounders are almost always fielded.
 - Hitting the ball straight up the middle sends it toward CF. Swing a little early or late to aim for the gaps and the lines.
 - Middle-high pitches hit squarely are your best chance at the wall or a home run.
 
@@ -156,6 +162,12 @@ As in real batting practice, the ball comes back in after every pitch:
 - Most browsers hold sound until the first click or key press. When that happens, the title screen shows "Click or press any key to start", and the organ and the title sequence begin together on that press.
 - Space stops the organ with a quick fade and starts the game right away. Otherwise the organ plays to the end.
 - Contact now plays a recorded wooden bat crack in place of the synthesized one. Weaker contact plays it lower and quieter.
+- Fielders play like real batting practice:
+  - Infielders field any grounder they can reach in time, charging slow rollers and ranging sideways, so easy grounders no longer roll through them. Only hard grounders find a hole.
+  - Outfielders charge grounders that get through the infield and scoop them up.
+  - Whoever is closest runs down balls that drop in or go over a fielder's head, and picks them up as they bounce and roll.
+  - A hard grounder that gets right past an infielder now counts as a hit, +2 "Through the infield".
+- Fewer line drives are caught. Outfielders are about 10% slower, covering a slightly smaller range, and even medium-hard liners now cut into it. In testing, line outs fell by about a third.
 - Both recordings are stored inside script files so they play when `index.html` is opened straight from disk.
 
 ### 1.8: Pitch mix varies by round
