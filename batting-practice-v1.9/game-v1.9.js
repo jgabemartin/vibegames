@@ -33,14 +33,15 @@
   };
   const SWING_DUR = 0.22;
   const CONTACT_DELAY = 0.08; // seconds from keypress until the bat reaches the plate
-  // Tight on the mound-to-plate lane. On a phone it sits lower, putting the mound below the enlarged
-  // panels at the top where there's room, while keeping home plate and the catcher on screen
+  // Tight on the mound-to-plate lane. On a phone the scoreboard and strike-zone panels run along the
+  // bottom, so the lane is fitted between the top edge and the panels, with home plate and the
+  // catcher just above them (zooming out a little on a short screen)
   const IDLE_CAM = { x: 0, y: 25, zoom: 8.0 };
   if (W < 800) {
-    const panelsBottom = (16 + 194) * 1.45; // the scoreboard and strike-zone panels, scaled for a phone
-    const moundClear = 60.5 - (H / 2 - panelsBottom - 60) / IDLE_CAM.zoom;
-    const homeVisible = (H / 2 - 110) / IDLE_CAM.zoom;
-    IDLE_CAM.y = Math.max(25, Math.min(homeVisible, moundClear));
+    const panelsTop = H - (16 + 196) * 1.45; // the panels, scaled for a phone
+    const homeGap = 90; // screen px from home plate down to the panels, room for the catcher
+    IDLE_CAM.zoom = Math.min(8, (panelsTop - homeGap - 40) / 72); // the mound (60 ft) to the catcher fits
+    IDLE_CAM.y = (panelsTop - homeGap - H / 2) / IDLE_CAM.zoom;
   }
   const MITT_Y = -2.8 * HOME_SCALE;
   const HOME_DIRT_R = 17; // dirt circle around home, sized to fit the enlarged batter's boxes
@@ -478,6 +479,7 @@
   let titleT = 0; // seconds of intro played, drives the title text
   let titleWait = 0; // seconds spent waiting for the browser to allow audio
   let introStarted = false; // player has clicked or pressed a key
+  let organOnLift = false; // the first tap on a phone starts the organ when the finger lifts
   let resultDur = 2;
   let pitch = null;
   let ball = null;
@@ -1800,7 +1802,8 @@
   }
 
   function drawZoneInset() {
-    const x0 = W / UI - 170, y0 = 16, w = 154, h = 196; // drawn scaled by UI, anchored top right
+    // Drawn scaled by UI: top right, or bottom right on a phone
+    const w = 154, h = 196, x0 = W / UI - 170, y0 = NARROW ? H / UI - h - 16 : 16;
     ctx.fillStyle = "rgba(10,12,20,0.6)";
     ctx.fillRect(x0, y0, w, h);
     ctx.fillStyle = "#ddd";
@@ -1910,7 +1913,7 @@
 
   // Round, score, pitches, and a color key for the scoring zones
   function drawScoreboard() {
-    const x0 = 16, y0 = 16, w = 172, h = 86 + LEGEND.length * 18;
+    const w = 172, h = 86 + LEGEND.length * 18, x0 = 16, y0 = NARROW ? H / UI - 196 - 16 : 16; // bottom left on a phone
     ctx.fillStyle = "rgba(10,12,20,0.6)";
     ctx.fillRect(x0, y0, w, h);
     ctx.textBaseline = "top";
@@ -2187,7 +2190,7 @@
       Sfx.unlock();
       if (gated) {
         introStarted = true;
-        if (TOUCH) Sfx.restartOrgan();
+        if (TOUCH) organOnLift = true;
       }
       else if (mode === "title") startRound(); // the organ keeps playing until the first pitch
       else if (mode === "roundover") {
@@ -2247,6 +2250,17 @@
     introStarted = true;
   };
   window.addEventListener("pointerdown", allowAudio);
+  // iPhone only lets sound start when a finger lifts, not when it touches down, so audio is unlocked
+  // here too, and the first tap's organ starts here, from the top
+  const onLift = () => {
+    Sfx.unlock();
+    if (organOnLift) {
+      organOnLift = false;
+      Sfx.restartOrgan();
+    }
+  };
+  window.addEventListener("touchend", onLift);
+  window.addEventListener("click", onLift);
   window.addEventListener("keydown", allowAudio);
 
   updateHud();
