@@ -44,8 +44,7 @@ canvas {
   display: inline-block;
 }
 
-#touch-buttons,
-#rotate {
+#touch-buttons {
   display: none;
 }
 
@@ -154,20 +153,4 @@ html.phone #touch-buttons button {
   padding: 9px 4px;
 }
 
-/* A phone is played upright: ask for it to be turned back if it's held sideways */
-@media (orientation: landscape) {
-  html.phone #rotate {
-    display: flex;
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    padding: 24px;
-    max-width: 100vw;
-    text-align: center;
-    font-size: 1.3rem;
-    background: #1e2230;
-  }
-}
+/* The "turn your phone upright" message is styled in index.html, next to its text */

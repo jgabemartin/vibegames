@@ -3,7 +3,7 @@
 // the fixed address (batting-practice/) and the current version's folder.
 // When Batting Practice gets a new version: update BP below and change CACHE, so phones pick it up.
 const BP = "batting-practice-v1.9";
-const CACHE = "vibegames-batting-practice-1.9-1";
+const CACHE = "vibegames-batting-practice-1.9-2";
 const FILES = [
   "batting-practice/",
   "batting-practice/index.html",
@@ -21,7 +21,9 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // "reload" fetches fresh copies from GitHub, not the phone's own short-term copies
+  const fresh = FILES.map((f) => new Request(f, { cache: "reload" }));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 // Drop caches from older versions
@@ -34,12 +36,14 @@ self.addEventListener("activate", (e) => {
 });
 
 // Network first, so an update shows up as soon as the phone is online; the saved copy when it isn't.
+// "no-cache" makes the phone check with GitHub every time instead of reusing its own short-term
+// copy of a file, so a page and its stylesheet always come from the same update.
 // Only Batting Practice is kept; the other games just load from the network as usual.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin || !url.pathname.includes("/batting-practice")) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

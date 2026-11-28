@@ -64,6 +64,17 @@
     </p>
     <p id="instructions">20 pitches per round (taken pitches and fouls don't count) — score by placing hits in the shaded zones: hole in the infield +2, base hit +3, gapper +5, down the line +5, off the wall +6, home run +10. Space to swing (early pulls, late pushes the other way; low pitches go on the ground, high pitches in the air). H to switch between right- and left-handed, P to pause, M to mute, R to restart the round.</p>
   </div>
+  <!-- Shown only on a phone held sideways. Its rule lives here with the text, so a phone holding an
+       older copy of the stylesheet can't show it at the wrong time -->
+  <style>
+    #rotate { display: none; }
+    @media (orientation: landscape) {
+      html.phone #rotate {
+        display: flex; position: fixed; inset: 0; z-index: 10; align-items: center; justify-content: center;
+        box-sizing: border-box; padding: 24px; text-align: center; font-size: 1.3rem; background: #1e2230;
+      }
+    }
+  </style>
   <div id="rotate">Turn your phone upright to play</div>
   <script src="bat-hit-v1.9.js"></script>
   <script src="organ-intro-v1.9.js"></script>
