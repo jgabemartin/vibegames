@@ -30,7 +30,7 @@ On a phone, hold it upright: the field is drawn tall to fill the screen, with th
 
 ### On a computer
 
-A ballpark organ plays while the title screen shows the game name, the rules and controls, and your batting side. If your browser is holding sound, the screen asks you to click or press a key first. Press Space whenever you're ready to step in. That stops the organ and starts the first round.
+A ballpark organ plays while the title screen shows the game name, the rules and controls, and your batting side. If your browser is holding sound, the screen asks you to click or press a key first. Press Space whenever you're ready to step in. That starts the first round, and the organ plays on until the first pitch.
 
 | Key   | Action                              |
 |-------|-------------------------------------|
@@ -178,6 +178,8 @@ As in real batting practice, the ball comes back in after every pitch:
 
 ### 1.9: Organ intro and a recorded bat crack
 
+- The organ now keeps playing after you step into the box, and fades out as the first pitch is thrown.
+- On a phone, the scoreboard and the strike-zone panel are drawn larger so their text is readable, and the view sits a little lower so the mound stays clear of them.
 - Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. On a phone it's played upright, with a tall field shaped to fill the screen. Tablets get the landscape field. The first tap starts the organ intro. It works offline. See "On an iPhone" above.
 - A ballpark organ riff (about 14 seconds) plays when the page opens. While it plays, the title screen builds up in steps:
   - the game name flashes in
@@ -185,7 +187,7 @@ As in real batting practice, the ball comes back in after every pitch:
   - then the batting side
   - then "Press Space to step into the box"
 - Most browsers hold sound until the first click or key press. When that happens, the title screen shows "Click or press any key to start", and the organ and the title sequence begin together on that press.
-- Space stops the organ with a quick fade and starts the game right away. Otherwise the organ plays to the end.
+- Space starts the game right away. The organ fades out quickly at the first pitch, or plays to the end if that comes first.
 - Contact now plays a recorded wooden bat crack in place of the synthesized one. Weaker contact plays it lower and quieter.
 - Fielders play like real batting practice:
   - Infielders field any grounder they can reach in time, charging slow rollers and ranging sideways, so easy grounders no longer roll through them. Only hard grounders find a hole.

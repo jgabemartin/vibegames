@@ -8,6 +8,9 @@
   // On a phone the canvas is portrait (600 wide), so the title text is laid out in shorter lines
   const TOUCH = document.documentElement.classList.contains("touch");
   const NARROW = W < 800;
+  // The scoreboard and strike-zone panels are drawn this much larger on a phone, where the whole
+  // field is shrunk to fit the screen
+  const UI = NARROW ? 1.45 : 1;
 
   // ---- World constants (units: feet, seconds) ----
   // Home plate is the origin, +y points to center field, +x toward first base.
@@ -30,7 +33,15 @@
   };
   const SWING_DUR = 0.22;
   const CONTACT_DELAY = 0.08; // seconds from keypress until the bat reaches the plate
-  const IDLE_CAM = { x: 0, y: 25, zoom: 8.0 }; // tight on the mound-to-plate lane
+  // Tight on the mound-to-plate lane. On a phone it sits lower, putting the mound below the enlarged
+  // panels at the top where there's room, while keeping home plate and the catcher on screen
+  const IDLE_CAM = { x: 0, y: 25, zoom: 8.0 };
+  if (W < 800) {
+    const panelsBottom = (16 + 194) * 1.45; // the scoreboard and strike-zone panels, scaled for a phone
+    const moundClear = 60.5 - (H / 2 - panelsBottom - 60) / IDLE_CAM.zoom;
+    const homeVisible = (H / 2 - 110) / IDLE_CAM.zoom;
+    IDLE_CAM.y = Math.max(25, Math.min(homeVisible, moundClear));
+  }
   const MITT_Y = -2.8 * HOME_SCALE;
   const HOME_DIRT_R = 17; // dirt circle around home, sized to fit the enlarged batter's boxes
   const BASES = [
@@ -644,6 +655,7 @@
   }
 
   function releasePitch() {
+    Sfx.stopOrgan(); // the organ plays on until the first pitch (no-op once it's done)
     Sfx.pitchRelease();
     const pos = pitchPos(pitch, 0);
     ball = { ...pos, vx: 0, vy: 0, vz: 0, phase: "pitch" };
@@ -1788,7 +1800,7 @@
   }
 
   function drawZoneInset() {
-    const x0 = W - 170, y0 = 16, w = 154, h = 196;
+    const x0 = W / UI - 170, y0 = 16, w = 154, h = 196; // drawn scaled by UI, anchored top right
     ctx.fillStyle = "rgba(10,12,20,0.6)";
     ctx.fillRect(x0, y0, w, h);
     ctx.fillStyle = "#ddd";
@@ -2093,8 +2105,10 @@
     drawZoneLabels();
     drawWallLabels();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(UI, 0, 0, UI, 0, 0);
     drawZoneInset();
     drawScoreboard();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     drawParticles();
     drawBanner();
     drawVersion();
@@ -2175,10 +2189,7 @@
         introStarted = true;
         if (TOUCH) Sfx.restartOrgan();
       }
-      else if (mode === "title") {
-        Sfx.stopOrgan();
-        startRound();
-      }
+      else if (mode === "title") startRound(); // the organ keeps playing until the first pitch
       else if (mode === "roundover") {
         if (modeT > 1) startRound(); // short delay so a late swing doesn't skip the summary
       } else trySwing(performance.now());
