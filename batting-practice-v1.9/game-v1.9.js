@@ -37,8 +37,9 @@
   // bottom, so the lane is fitted between the top edge and the panels, with home plate and the
   // catcher just above them (zooming out a little on a short screen)
   const IDLE_CAM = { x: 0, y: 25, zoom: 8.0 };
+  const PHONE_PANEL_H = 78; // height of the slim scoreboard on a phone (the timing meter is shorter)
   if (W < 800) {
-    const panelsTop = H - (16 + 196) * 1.45; // the panels, scaled for a phone
+    const panelsTop = H - (16 + PHONE_PANEL_H) * 1.45; // the slim phone panels, scaled up
     const homeGap = 90; // screen px from home plate down to the panels, room for the catcher
     IDLE_CAM.zoom = Math.min(8, (panelsTop - homeGap - 40) / 72); // the mound (60 ft) to the catcher fits
     IDLE_CAM.y = (panelsTop - homeGap - H / 2) / IDLE_CAM.zoom;
@@ -1802,8 +1803,16 @@
   }
 
   function drawZoneInset() {
-    // Drawn scaled by UI: top right, or bottom right on a phone
-    const w = 154, h = 196, x0 = W / UI - 170, y0 = NARROW ? H / UI - h - 16 : 16;
+    // Drawn scaled by UI. On a phone it's just the timing meter, bottom right, to leave more of the
+    // screen for the field; elsewhere the full panel, top right
+    if (NARROW) {
+      const w = 154, h = 44, x0 = W / UI - 170, y0 = H / UI - h - 16;
+      ctx.fillStyle = "rgba(10,12,20,0.6)";
+      ctx.fillRect(x0, y0, w, h);
+      drawTimingMeter(x0, y0 + 24, w);
+      return;
+    }
+    const w = 154, h = 196, x0 = W / UI - 170, y0 = 16;
     ctx.fillStyle = "rgba(10,12,20,0.6)";
     ctx.fillRect(x0, y0, w, h);
     ctx.fillStyle = "#ddd";
@@ -1846,10 +1855,16 @@
       ctx.stroke();
     }
 
-    // Timing meter: early on the left, late on the right
-    const mx = x0 + 14, my = y0 + 152, mw = w - 28;
+    drawTimingMeter(x0, y0 + 152, w);
+  }
+
+  // Timing meter, in a panel w wide at x0: early on the left, late on the right, with its labels above
+  function drawTimingMeter(x0, my, w) {
+    const mx = x0 + 14, mw = w - 28;
     ctx.fillStyle = "#ddd";
     ctx.font = "10px Segoe UI, Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
     ctx.fillText("EARLY      timing      LATE", x0 + w / 2, my - 14);
     ctx.fillStyle = "rgba(255,255,255,0.15)";
     ctx.fillRect(mx, my, mw, 10);
@@ -1913,7 +1928,8 @@
 
   // Round, score, pitches, and a color key for the scoring zones
   function drawScoreboard() {
-    const w = 172, h = 86 + LEGEND.length * 18, x0 = 16, y0 = NARROW ? H / UI - 196 - 16 : 16; // bottom left on a phone
+    // On a phone: bottom left, without the zone key, to leave more of the screen for the field
+    const w = 172, h = NARROW ? PHONE_PANEL_H : 86 + LEGEND.length * 18, x0 = 16, y0 = NARROW ? H / UI - h - 16 : 16;
     ctx.fillStyle = "rgba(10,12,20,0.6)";
     ctx.fillRect(x0, y0, w, h);
     ctx.textBaseline = "top";
@@ -1950,6 +1966,7 @@
       ctx.fill();
     }
 
+    if (NARROW) return;
     ctx.textAlign = "left";
     ctx.font = "12px Segoe UI, Arial";
     LEGEND.forEach((key, i) => {
@@ -2126,7 +2143,7 @@
     ctx.textBaseline = "bottom";
     ctx.font = "12px Segoe UI, Arial";
     ctx.fillStyle = "rgba(255,255,255,0.55)";
-    ctx.fillText(`Batting Practice v${VERSION}`, 12, H - 10);
+    ctx.fillText(`Batting Practice v${VERSION}`, 12, NARROW ? 26 : H - 10); // top left on a phone, clear of the panels
   }
 
   function drawPaused() {
