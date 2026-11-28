@@ -29,6 +29,7 @@ Use `git mv` so history follows the files:
 - Comments that name versioned files (Batting Practice's `sfx-v*.js` names its embedded-audio files).
 - The game README: the `# Title vOLD` heading, the folder and file names under "Download and play", and the `## Files` list.
 - The main `README.md`: the link text, the link target, the bolded name and version, and the README link. It also names a folder as an example under "How to play"; update it if it's this game.
+- **Batting Practice only (the iPhone home-screen app):** point `batting-practice/index.html` at the new folder (the meta refresh and the `location.replace`), and in `sw.js` update `BP`, every `-vOLD` file name and `CACHE`, so installed apps download the new version. The main README's iPhone link to the game README also names the folder.
 
 Then search for leftovers: `grep -rn "vOLD\|-vOLD\|\"OLD\"" <new-folder> README.md`. Hits in the change log describing older versions are history; keep them. Skip the base64 audio files (`*-v*.js` that start with `const ..._MP3 =`), which are too big to grep usefully.
 

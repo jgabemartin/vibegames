@@ -2,13 +2,35 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Batting Practice v1.9</title>
+<!-- Home-screen app on phones: the manifest, icon and offline cache live at fixed addresses
+     (../batting-practice/ and ../sw.js) so an installed app keeps working after a version bump -->
+<meta name="theme-color" content="#1e2230">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Batting Practice">
+<link rel="manifest" href="../batting-practice/manifest.webmanifest">
+<link rel="apple-touch-icon" href="../batting-practice/icon-180.png">
+<script>
+  // Phones and tablets get the touch layout (?touch forces it, for testing on a computer)
+  if (matchMedia("(pointer: coarse)").matches || /[?&]touch\b/.test(location.search)) document.documentElement.classList.add("touch");
+</script>
 <link rel="stylesheet" href="style-v1.9.css">
 </head>
 <body>
   <div id="game-wrap">
     <h1>Batting Practice <small>v1.9</small></h1>
-    <canvas id="game" width="960" height="640"></canvas>
+    <div id="stage">
+      <canvas id="game" width="960" height="640"></canvas>
+      <div id="touch-buttons">
+        <button type="button" data-act="pause">Pause</button>
+        <button type="button" data-act="sound" id="sound-btn">Sound on</button>
+        <button type="button" data-act="hand">L / R</button>
+        <button type="button" data-act="restart">Restart</button>
+      </div>
+    </div>
     <p id="hud">
       Pitch: <span id="pitch">--</span> &nbsp;|&nbsp;
       Timing: <span id="timing">--</span> &nbsp;|&nbsp;
@@ -26,9 +48,16 @@
     </p>
     <p id="instructions">20 pitches per round (taken pitches and fouls don't count) — score by placing hits in the shaded zones: hole in the infield +2, base hit +3, gapper +5, down the line +5, off the wall +6, home run +10. Space to swing (early pulls, late pushes the other way; low pitches go on the ground, high pitches in the air). H to switch between right- and left-handed, P to pause, M to mute, R to restart the round.</p>
   </div>
+  <div id="rotate">Turn your phone sideways to play</div>
   <script src="bat-hit-v1.9.js"></script>
   <script src="organ-intro-v1.9.js"></script>
   <script src="sfx-v1.9.js"></script>
   <script src="game-v1.9.js"></script>
+  <script>
+    // Offline play for the home-screen app. Service workers need https (or a local test server),
+    // so this is skipped when the page is opened straight from disk
+    const secure = location.protocol === "https:" || location.hostname === "localhost";
+    if ("serviceWorker" in navigator && secure) navigator.serviceWorker.register("../sw.js", { scope: "../" });
+  </script>
 </body>
 </html>

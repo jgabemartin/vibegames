@@ -4,6 +4,8 @@
   const W = canvas.width;
   const H = canvas.height;
   const VERSION = "1.9"; // keep in step with the folder and file names and the README change log
+  // Phones and tablets: a tap swings and on-screen buttons replace the keys (index.html sets the class)
+  const TOUCH = document.documentElement.classList.contains("touch");
 
   // ---- World constants (units: feet, seconds) ----
   // Home plate is the origin, +y points to center field, +x toward first base.
@@ -1994,11 +1996,11 @@
     if (modeT > 1) {
       ctx.fillStyle = "#fff";
       ctx.font = "bold 18px Segoe UI, Arial";
-      ctx.fillText("Press Space for the next round", W / 2, H - 40);
+      ctx.fillText(TOUCH ? "Tap for the next round" : "Press Space for the next round", W / 2, H - 40);
     }
     ctx.fillStyle = "#aaa";
     ctx.font = "14px Segoe UI, Arial";
-    ctx.fillText(`Batting ${batterHand === "R" ? "right" : "left"}-handed · H to switch`, W / 2, H - 16);
+    ctx.fillText(`Batting ${batterHand === "R" ? "right" : "left"}-handed · ${TOUCH ? "L / R" : "H"} to switch`, W / 2, H - 16);
   }
 
   // Title lines appear one after another while the organ plays (seconds)
@@ -2018,7 +2020,7 @@
         ctx.globalAlpha = 0.7 + 0.3 * Math.sin(titleWait * 4);
         ctx.fillStyle = "#fff";
         ctx.font = "bold 26px Segoe UI, Arial";
-        ctx.fillText("Click or press any key to start", W / 2, H / 2);
+        ctx.fillText(TOUCH ? "Tap to start" : "Click or press any key to start", W / 2, H / 2);
         ctx.globalAlpha = 1;
       }
       return;
@@ -2052,19 +2054,21 @@
     ctx.font = "15px Segoe UI, Arial";
     ctx.fillStyle = "#ccc";
     ctx.fillText(`${PITCHES_PER_ROUND} pitches per round. Score by placing hits in the shaded zones.`, W / 2, H / 2 - 14 + dy);
-    ctx.fillText("Space = swing   ·   early pulls, late pushes   ·   low = grounders, high = fly balls", W / 2, H / 2 + 10 + dy);
-    ctx.fillText("H = switch sides   ·   P = pause   ·   M = mute   ·   R = restart round", W / 2, H / 2 + 34 + dy);
+    ctx.fillText(`${TOUCH ? "Tap" : "Space"} = swing   ·   early pulls, late pushes   ·   low = grounders, high = fly balls`, W / 2, H / 2 + 10 + dy);
+    ctx.fillText(TOUCH
+      ? "Buttons: Pause   ·   Sound   ·   L / R = switch sides   ·   Restart round"
+      : "H = switch sides   ·   P = pause   ·   M = mute   ·   R = restart round", W / 2, H / 2 + 34 + dy);
 
     dy = reveal(TITLE_REVEAL.hand);
     ctx.fillStyle = "#ffd666";
     ctx.font = "bold 17px Segoe UI, Arial";
-    ctx.fillText(`Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed   ·   press H to switch`, W / 2, H / 2 + 76 + dy);
+    ctx.fillText(`Batting ${batterHand === "R" ? "RIGHT" : "LEFT"}-handed   ·   ${TOUCH ? "tap L / R" : "press H"} to switch`, W / 2, H / 2 + 76 + dy);
 
     dy = reveal(TITLE_REVEAL.space);
     if (t > TITLE_REVEAL.space + TITLE_FADE) ctx.globalAlpha = 0.75 + 0.25 * Math.sin((t - TITLE_REVEAL.space) * 4);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 22px Segoe UI, Arial";
-    ctx.fillText("Press Space to step into the box", W / 2, H / 2 + 124 + dy);
+    ctx.fillText(TOUCH ? "Tap to step into the box" : "Press Space to step into the box", W / 2, H / 2 + 124 + dy);
     ctx.globalAlpha = 1;
   }
 
@@ -2110,7 +2114,7 @@
     ctx.fillText("PAUSED", W / 2, H / 2 - 20);
     ctx.font = "18px Segoe UI, Arial";
     ctx.fillStyle = "#ccc";
-    ctx.fillText("Press P to resume", W / 2, H / 2 + 28);
+    ctx.fillText(TOUCH ? "Tap to resume" : "Press P to resume", W / 2, H / 2 + 28);
   }
 
   function setPaused(p) {
@@ -2149,11 +2153,13 @@
     requestAnimationFrame(frame);
   }
 
-  window.addEventListener("keydown", (e) => {
-    if (e.code === "Space") {
-      e.preventDefault();
-      if (e.repeat || paused) return;
-      // While audio is blocked, the first Space starts the organ intro instead
+  // The player's actions, shared by the keys and the touch controls
+  const soundBtn = document.getElementById("sound-btn");
+  function act(name) {
+    if (name === "main") {
+      // Space or a tap on the field: start, swing, or next round
+      if (paused) return;
+      // While audio is blocked, the first press starts the organ intro instead
       const gated = mode === "title" && !introStarted && !Sfx.audioRunning();
       Sfx.unlock();
       if (gated) introStarted = true;
@@ -2164,22 +2170,50 @@
       else if (mode === "roundover") {
         if (modeT > 1) startRound(); // short delay so a late swing doesn't skip the summary
       } else trySwing(performance.now());
-    } else if (e.code === "KeyM") {
+    } else if (name === "sound") {
       Sfx.unlock();
-      hud.sound.textContent = Sfx.toggleMute() ? "Off" : "On";
-    } else if (e.code === "KeyP") {
+      const muted = Sfx.toggleMute();
+      hud.sound.textContent = muted ? "Off" : "On";
+      if (soundBtn) soundBtn.textContent = muted ? "Sound off" : "Sound on";
+    } else if (name === "pause") {
       setPaused(!paused);
-    } else if (e.code === "KeyH") {
+    } else if (name === "hand") {
       if (!paused) toggleHand();
-    } else if (e.code === "KeyR") {
+    } else if (name === "restart") {
       // Restart the current round from pitch 1
       if (mode === "title" || paused) return;
       round.num--;
       startRound();
     }
+  }
+
+  const KEYS = { Space: "main", KeyM: "sound", KeyP: "pause", KeyH: "hand", KeyR: "restart" };
+  window.addEventListener("keydown", (e) => {
+    const name = KEYS[e.code];
+    if (!name) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (e.repeat) return;
+    }
+    act(name);
   });
-  // Pause automatically when the tab or window loses focus
+
+  // Touch: a tap on the field swings (or resumes from pause), and the buttons do the rest
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!TOUCH && e.pointerType === "mouse") return; // on a computer the mouse doesn't swing
+    e.preventDefault();
+    if (paused) setPaused(false);
+    else act("main");
+  });
+  for (const btn of document.querySelectorAll("#touch-buttons button")) {
+    btn.addEventListener("click", () => act(btn.dataset.act));
+  }
+
+  // Pause automatically when the tab or window loses focus, or the phone switches apps
   window.addEventListener("blur", () => setPaused(true));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) setPaused(true);
+  });
 
   // Organ plays as soon as the page loads. Browsers often hold audio until the
   // first click or key press; the organ then starts from the top.

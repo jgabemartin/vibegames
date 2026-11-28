@@ -12,6 +12,10 @@ repo for vibe-coded games
 
 These games need no install and no internet connection.
 
+**Batting Practice on an iPhone:** open [jgabemartin.github.io/vibegames/batting-practice](https://jgabemartin.github.io/vibegames/batting-practice/) in Safari, tap **Share**, then **Add to Home Screen**. It plays full screen with touch controls and works offline. See [its README](batting-practice-v1.9/README.md#on-an-iphone-or-any-phone-or-tablet) for details.
+
+On a computer:
+
 1. Download [vibegames-main.zip](https://github.com/jgabemartin/vibegames/archive/refs/heads/main.zip). You can also click the green **Code** button on the repo page, then **Download ZIP**.
 2. Unzip it.
 3. Open the game's folder (for example, `platformer-game-v1.5`) and double-click `index.html`. It opens in your browser.

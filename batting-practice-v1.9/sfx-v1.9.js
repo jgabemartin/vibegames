@@ -99,7 +99,8 @@ const Sfx = (() => {
       loadBatHit();
       loadOrgan();
     }
-    if (ctx.state === "suspended") ctx.resume();
+    // iPhone can also leave audio "interrupted" after a call or switching apps
+    if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume();
   }
 
   function ready() {

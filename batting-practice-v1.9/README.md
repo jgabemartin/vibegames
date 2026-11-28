@@ -6,6 +6,28 @@ A top-down baseball hitting game. Step into the box, time your swing, and try to
 
 Open `index.html` in a browser. Nothing to install and no server needed.
 
+### On an iPhone (or any phone or tablet)
+
+1. In Safari, open **https://jgabemartin.github.io/vibegames/batting-practice/**.
+2. Tap the **Share** button, then **Add to Home Screen**, then **Add**.
+3. Open **Batting Practice** from your home screen. It runs full screen, like an app, and works offline once it's been opened.
+
+On a phone, hold it sideways: the field is landscape, and the game asks you to turn the phone if it's upright. **Tap anywhere on the field** to start, swing and go to the next round. Buttons beside the field (under it on a tablet) replace the keys:
+
+| Button | Action |
+|---|---|
+| Pause | Pause. Tap the field to resume. The game also pauses when you switch apps |
+| Sound on / Sound off | Mute or unmute |
+| L / R | Switch between right- and left-handed batter |
+| Restart | Restart the current round |
+
+- The text under the field is hidden on phones. The scoreboard on the field shows the key numbers.
+- iPhone mutes game sound while the ring/silent switch is set to silent.
+- The home-screen app keeps its own best score and batting side, separate from Safari's.
+- The fixed address always opens the newest version, and the app picks up new versions the next time it's opened online.
+
+### On a computer
+
 A ballpark organ plays while the title screen shows the game name, the rules and controls, and your batting side. If your browser is holding sound, the screen asks you to click or press a key first. Press Space whenever you're ready to step in. That stops the organ and starts the first round.
 
 | Key   | Action                              |
@@ -154,6 +176,7 @@ As in real batting practice, the ball comes back in after every pitch:
 
 ### 1.9: Organ intro and a recorded bat crack
 
+- Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. It fills the screen in landscape, asks you to turn the phone when it's upright, and works offline. See "On an iPhone" above.
 - A ballpark organ riff (about 14 seconds) plays when the page opens. While it plays, the title screen builds up in steps:
   - the game name flashes in
   - then the rules and controls
@@ -248,7 +271,14 @@ As in real batting practice, the ball comes back in after every pitch:
 - `bat-hit.mp3`: the recorded bat-on-ball crack
 - `organ-intro.mp3`: the ballpark organ that plays on the title screen
 - `bat-hit-v1.9.js`, `organ-intro-v1.9.js`: the same recordings stored as base64, so they still play when `index.html` is opened straight from disk (browsers block loading audio files from `file://` pages). If you replace an mp3, regenerate its file from it.
-- `style-v1.9.css`: page styling
+- `style-v1.9.css`: page styling, including the touch layout for phones and tablets
+
+For the home-screen app (served by GitHub Pages), outside this folder:
+
+- `../batting-practice/`: the fixed address. Its `index.html` forwards to the current version folder. It also holds the app manifest (`manifest.webmanifest`: name, colors, full-screen) and the app icons (`icon-180.png`, `icon-192.png`, `icon-512.png`).
+- `../sw.js`: the offline cache. It lists every Batting Practice file to keep on the phone.
+
+Test flag: add `?touch` to the address to see the phone layout and touch controls on a computer.
 
 The folder and the `-v1.9` file names include the version number. For a new version:
 
@@ -257,3 +287,5 @@ The folder and the `-v1.9` file names include the version number. For a new vers
 - Update the `<title>`, heading and script/style links in `index.html`.
 - Update the file comments in `sfx-v1.9.js` that name the embedded-audio files.
 - Update the link in the main README.
+- Point `../batting-practice/index.html` at the new folder (both places).
+- In `../sw.js`, update `BP`, the versioned file names and `CACHE`, so phones download the new version.
