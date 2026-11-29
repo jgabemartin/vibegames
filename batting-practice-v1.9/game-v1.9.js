@@ -761,7 +761,7 @@
       rangeK: 1, // outfield range on this ball, as a share of the full circle
     };
     lastZone = { h: p.h, v: p.v, color: "#5fdc7a" };
-    Sfx.hit(quality);
+    Sfx.hit(quality, ev >= GAP_EV); // hard-hit balls get the echoing crack
 
     displaced.clear(); // everyone is set for the new ball
     const sim = presim(ball);

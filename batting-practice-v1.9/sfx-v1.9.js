@@ -19,6 +19,7 @@ const Sfx = (() => {
     shocked: () => typeof CROWD_SHOCKED_MP3 !== "undefined" && CROWD_SHOCKED_MP3, // crowd-shocked.mp3
     ballgame: () => typeof BALLGAME_ORGAN_MP3 !== "undefined" && BALLGAME_ORGAN_MP3, // ballgame-organ.mp3
     batHit2: () => typeof BAT_HIT_2_MP3 !== "undefined" && BAT_HIT_2_MP3, // bat-hit-2.mp3
+    batHitHard: () => typeof BAT_HIT_HARD_MP3 !== "undefined" && BAT_HIT_HARD_MP3, // bat-hit-hard.mp3
     clapping: () => typeof CROWD_CLAPPING_MP3 !== "undefined" && CROWD_CLAPPING_MP3, // crowd-clapping.mp3
     glove1: () => typeof GLOVE_1_MP3 !== "undefined" && GLOVE_1_MP3, // glove-1.mp3 ... glove-4.mp3
     glove2: () => typeof GLOVE_2_MP3 !== "undefined" && GLOVE_2_MP3,
@@ -48,7 +49,7 @@ const Sfx = (() => {
       decodeEmbedded(b64, buf => {
         clips[name] = buf;
         if (name === "batHit2") batHit2Start = leadIn(buf);
-        if (name.startsWith("glove")) clipStart[name] = leadIn(buf);
+        if (name.startsWith("glove") || name === "batHitHard") clipStart[name] = leadIn(buf);
         if (name === "clapping" && crowdWanted) crowdOn();
       }, () => {});
     });
@@ -299,9 +300,14 @@ const Sfx = (() => {
     sweep("bandpass", 300, 900, 0.18, 0.2, 0.05);
   }
 
-  // Wooden crack; quality 0..1 makes it sharper and louder
-  function hit(quality) {
+  // Wooden crack; quality 0..1 makes it sharper and louder. A hard-hit ball (hard = true) gets the
+  // big crack with the stadium echo
+  function hit(quality, hard = false) {
     if (!ready()) return;
+    if (hard && clips.batHitHard) {
+      playClip("batHitHard", 1.2, clipStart.batHitHard || 0);
+      return;
+    }
     if (batHit) {
       // Recorded bat crack, one of two recordings picked at random: weak contact plays it lower and quieter
       const alt = clips.batHit2 && Math.random() < 0.5;
