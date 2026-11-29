@@ -186,9 +186,9 @@ As in real batting practice, the ball comes back in after every pitch:
   - A second bat-crack recording, picked at random against the first for each hit.
   - Hard-hit balls (100 mph or more off the bat) get a big echoing crack instead.
   - The crowd gasps when a ball bounces off the outfield wall.
-  - Soft crowd clapping loops through each round, from the first pitch to the last, and fades out when the round ends.
+  - Crowd clapping loops in the background through each round, from the first pitch to the last, and fades out when the round ends.
   - Four recorded glove pops take turns for the catcher's mitt, fielders' catches and pickups (full volume) and caught throws (softer), never the same one twice in a row.
-  - "Take Me Out to the Ballgame" on the organ plays over the end-of-round score, and fades out if you start the next round first.
+  - A "big win" organ flourish plays over the end-of-round score, and fades out if you start the next round first.
 - On a phone, the end-of-round summary is also drawn larger (up to about 45%, as much as fits the screen), with the batting average on two lines.
 - Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. On a phone it's played upright, with a tall field shaped to fill the screen. Tablets get the landscape field. The first tap starts the organ intro. It works offline. See "On an iPhone" above.
 - A ballpark organ riff (about 14 seconds) plays when the page opens. While it plays, the title screen builds up in steps:
@@ -275,7 +275,7 @@ As in real batting practice, the ball comes back in after every pitch:
 - Random pitches at three speeds and nine locations.
 - Swing timing and pitch location decide where the ball goes. The ball flies, bounces off the ground and the wall, and rolls.
 - Foul balls, home runs with fireworks, and a strike-zone and timing panel.
-- Sound effects made in code: pitch, swing, ball in flight, ground bounces, wall, catcher's mitt, foul, home-run crowd. Recordings: two bat cracks and a big one for hard hits, four glove pops, the organ intro, crowd clapping during a round, a crowd gasp at the wall, and "Take Me Out to the Ballgame" at the end of a round.
+- Sound effects made in code: pitch, swing, ball in flight, ground bounces, wall, catcher's mitt, foul, home-run crowd. Recordings: two bat cracks and a big one for hard hits, four glove pops, the organ intro, crowd clapping during a round, a crowd gasp at the wall, and a "big win" organ flourish at the end of a round.
 
 ## Files
 
@@ -287,9 +287,9 @@ As in real batting practice, the ball comes back in after every pitch:
 - `organ-intro.mp3`: the ballpark organ that plays on the title screen
 - `crowd-clapping.mp3`: crowd clapping, looped quietly through each round
 - `crowd-shocked.mp3`: the crowd's gasp when a ball hits the wall
-- `ballgame-organ.mp3`: "Take Me Out to the Ballgame" on the organ, at the end of a round
+- `big-win-organ.mp3`: the "big win" organ flourish at the end of a round
 - `glove-1.mp3` ... `glove-4.mp3`: recorded glove pops, taken in turn for catches and caught throws
-- `bat-hit-v1.9.js`, `bat-hit-2-v1.9.js`, `bat-hit-hard-v1.9.js`, `organ-intro-v1.9.js`, `crowd-clapping-v1.9.js`, `crowd-shocked-v1.9.js`, `ballgame-organ-v1.9.js`, `glove-1-v1.9.js` ... `glove-4-v1.9.js`: the same recordings stored as base64, so they still play when `index.html` is opened straight from disk (browsers block loading audio files from `file://` pages). If you replace an mp3, regenerate its file from it.
+- `bat-hit-v1.9.js`, `bat-hit-2-v1.9.js`, `bat-hit-hard-v1.9.js`, `organ-intro-v1.9.js`, `crowd-clapping-v1.9.js`, `crowd-shocked-v1.9.js`, `big-win-organ-v1.9.js`, `glove-1-v1.9.js` ... `glove-4-v1.9.js`: the same recordings stored as base64, so they still play when `index.html` is opened straight from disk (browsers block loading audio files from `file://` pages). If you replace an mp3, regenerate its file from it.
 - `style-v1.9.css`: page styling, including the touch layout for phones and tablets
 
 For the home-screen app (served by GitHub Pages), outside this folder:

@@ -17,7 +17,7 @@ const Sfx = (() => {
   const clips = {};
   const CLIP_SOURCES = {
     shocked: () => typeof CROWD_SHOCKED_MP3 !== "undefined" && CROWD_SHOCKED_MP3, // crowd-shocked.mp3
-    ballgame: () => typeof BALLGAME_ORGAN_MP3 !== "undefined" && BALLGAME_ORGAN_MP3, // ballgame-organ.mp3
+    bigWin: () => typeof BIG_WIN_ORGAN_MP3 !== "undefined" && BIG_WIN_ORGAN_MP3, // big-win-organ.mp3
     batHit2: () => typeof BAT_HIT_2_MP3 !== "undefined" && BAT_HIT_2_MP3, // bat-hit-2.mp3
     batHitHard: () => typeof BAT_HIT_HARD_MP3 !== "undefined" && BAT_HIT_HARD_MP3, // bat-hit-hard.mp3
     clapping: () => typeof CROWD_CLAPPING_MP3 !== "undefined" && CROWD_CLAPPING_MP3, // crowd-clapping.mp3
@@ -32,7 +32,7 @@ const Sfx = (() => {
   let crowd = null; // { src, gain } while the crowd clapping loops during a round
   let crowdWanted = false; // round under way, waiting for the clapping to decode
   let lastShock = -10; // when the crowd last gasped, so several wall bounces gasp once
-  let ballgamePlay = null; // { src, gain } while the end-of-round organ plays
+  let roundMusic = null; // { src, gain } while the end-of-round organ plays
 
   // Seconds of near-silence at the front of a buffer
   function leadIn(buf) {
@@ -88,7 +88,7 @@ const Sfx = (() => {
   }
 
   // Quiet crowd clapping, looped from the first pitch of a round to the last
-  const CROWD_VOL = 0.24;
+  const CROWD_VOL = 0.30;
   function crowdOn() {
     if (!ready()) return;
     crowdWanted = true;
@@ -465,13 +465,13 @@ const Sfx = (() => {
     });
   }
 
-  // "Take Me Out to the Ballgame" on the organ when a round ends, over the score. The synthesized
+  // A "big win" organ flourish when a round ends, over the score. The synthesized
   // "charge" riff stands in until the recording has decoded
   function roundOver() {
     if (!ready()) return;
     crowdOff();
-    if (clips.ballgame) {
-      ballgamePlay = playClip("ballgame", 0.9);
+    if (clips.bigWin) {
+      roundMusic = playClip("bigWin", 0.9);
       return;
     }
     [392, 523, 659, 784, 659, 784].forEach((f, i) => {
@@ -483,9 +483,9 @@ const Sfx = (() => {
 
   // Cut the end-of-round organ short when the next round starts
   function stopRoundMusic() {
-    if (!ballgamePlay) return;
-    fadeOut(ballgamePlay, 0.4);
-    ballgamePlay = null;
+    if (!roundMusic) return;
+    fadeOut(roundMusic, 0.4);
+    roundMusic = null;
   }
 
   return { crowdOn, crowdOff, stopRoundMusic, unlock, audioRunning, toggleMute, setPaused, roundOver, organIntro, restartOrgan, stopOrgan, pitchRelease,swing, hit, ballFlight, stopFlight, groundImpact, wallHit, catcherMitt, throwBall, glove, foul, homeRun };
