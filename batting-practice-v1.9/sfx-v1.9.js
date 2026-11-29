@@ -13,6 +13,88 @@ const Sfx = (() => {
   let organWanted = false; // intro requested, waiting for the decode to finish
   let organPlay = null; // { src, gain } while the intro is playing
 
+  // Extra recordings, each embedded in its own *-v1.9.js file: decoded buffers by name
+  const clips = {};
+  const CLIP_SOURCES = {
+    shocked: () => typeof CROWD_SHOCKED_MP3 !== "undefined" && CROWD_SHOCKED_MP3, // crowd-shocked.mp3
+    ballgame: () => typeof BALLGAME_ORGAN_MP3 !== "undefined" && BALLGAME_ORGAN_MP3, // ballgame-organ.mp3
+    batHit2: () => typeof BAT_HIT_2_MP3 !== "undefined" && BAT_HIT_2_MP3, // bat-hit-2.mp3
+    clapping: () => typeof CROWD_CLAPPING_MP3 !== "undefined" && CROWD_CLAPPING_MP3, // crowd-clapping.mp3
+  };
+  let batHit2Start = 0; // leading silence in bat-hit-2.mp3
+  let crowd = null; // { src, gain } while the crowd clapping loops during a round
+  let crowdWanted = false; // round under way, waiting for the clapping to decode
+  let lastShock = -10; // when the crowd last gasped, so several wall bounces gasp once
+  let ballgamePlay = null; // { src, gain } while the end-of-round organ plays
+
+  // Seconds of near-silence at the front of a buffer
+  function leadIn(buf) {
+    const d = buf.getChannelData(0);
+    let i = 0;
+    while (i < d.length && Math.abs(d[i]) < 0.02) i++;
+    return Math.max(0, i / buf.sampleRate - 0.002);
+  }
+
+  function loadClips() {
+    Object.entries(CLIP_SOURCES).forEach(([name, get]) => {
+      const b64 = get();
+      if (!b64) return;
+      decodeEmbedded(b64, buf => {
+        clips[name] = buf;
+        if (name === "batHit2") batHit2Start = leadIn(buf);
+        if (name === "clapping" && crowdWanted) crowdOn();
+      }, () => {});
+    });
+  }
+
+  // Play a decoded clip once at the given volume; returns { src, gain } or null
+  function playClip(name, vol, offset = 0) {
+    if (!ready() || !clips[name]) return null;
+    const src = ctx.createBufferSource();
+    src.buffer = clips[name];
+    const gain = ctx.createGain();
+    gain.gain.value = vol;
+    src.connect(gain).connect(master);
+    src.start(ctx.currentTime, offset);
+    return { src, gain };
+  }
+
+  // Fade out and stop a { src, gain } pair
+  function fadeOut(p, secs) {
+    if (!p) return;
+    const t = ctx.currentTime;
+    p.gain.gain.cancelScheduledValues(t);
+    p.gain.gain.setValueAtTime(p.gain.gain.value, t);
+    p.gain.gain.linearRampToValueAtTime(0, t + secs);
+    try { p.src.stop(t + secs + 0.05); } catch (e) { /* already stopped */ }
+  }
+
+  // Quiet crowd clapping, looped from the first pitch of a round to the last
+  const CROWD_VOL = 0.18;
+  function crowdOn() {
+    if (!ready()) return;
+    crowdWanted = true;
+    if (crowd || !clips.clapping) return;
+    crowdWanted = false;
+    const src = ctx.createBufferSource();
+    src.buffer = clips.clapping;
+    src.loop = true;
+    const gain = ctx.createGain();
+    const t = ctx.currentTime;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(CROWD_VOL, t + 1.5);
+    src.connect(gain).connect(master);
+    src.start(t, Math.random() * clips.clapping.duration * 0.8); // a different stretch of crowd each round
+    crowd = { src, gain };
+  }
+
+  function crowdOff() {
+    crowdWanted = false;
+    if (!crowd) return;
+    fadeOut(crowd, 1.5);
+    crowd = null;
+  }
+
   // Decode an embedded base64 mp3 into a buffer
   function decodeEmbedded(b64, onOk, onFail) {
     const bin = atob(b64);
@@ -108,6 +190,7 @@ const Sfx = (() => {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       loadBatHit();
       loadOrgan();
+      loadClips();
     }
     // iPhone can also leave audio "interrupted" after a call or switching apps
     if (ctx.state === "suspended" || ctx.state === "interrupted") ctx.resume();
@@ -203,14 +286,15 @@ const Sfx = (() => {
   function hit(quality) {
     if (!ready()) return;
     if (batHit) {
-      // Recorded bat crack: weak contact plays it lower and quieter
+      // Recorded bat crack, one of two recordings picked at random: weak contact plays it lower and quieter
+      const alt = clips.batHit2 && Math.random() < 0.5;
       const src = ctx.createBufferSource();
-      src.buffer = batHit;
+      src.buffer = alt ? clips.batHit2 : batHit;
       src.playbackRate.value = 0.82 + quality * 0.23;
       const gain = ctx.createGain();
       gain.gain.value = 0.55 + quality * 0.75;
       src.connect(gain).connect(master);
-      src.start(ctx.currentTime, batHitStart);
+      src.start(ctx.currentTime, alt ? batHit2Start : batHitStart);
       return;
     }
     // Synthesized fallback until the recording has decoded
@@ -296,6 +380,11 @@ const Sfx = (() => {
     tone("sine", 120, 50, 0.25, 0.6);
     noise("lowpass", 700, 0.2, 0.5);
     noise("bandpass", 1800, 0.12, 0.2, 0, 4);
+    // The crowd gasps, once per ball even if it bounces off the wall again
+    if (ctx.currentTime - lastShock > 2.5) {
+      lastShock = ctx.currentTime;
+      playClip("shocked", 0.8);
+    }
   }
 
   // Leather pop when the ball reaches the catcher
@@ -350,9 +439,15 @@ const Sfx = (() => {
     });
   }
 
-  // Ballpark organ "charge" riff when a round ends
+  // "Take Me Out to the Ballgame" on the organ when a round ends, over the score. The synthesized
+  // "charge" riff stands in until the recording has decoded
   function roundOver() {
     if (!ready()) return;
+    crowdOff();
+    if (clips.ballgame) {
+      ballgamePlay = playClip("ballgame", 0.9);
+      return;
+    }
     [392, 523, 659, 784, 659, 784].forEach((f, i) => {
       const last = i === 5;
       tone("square", f, f, last ? 0.6 : 0.14, 0.09, i * 0.15 + (last ? 0.1 : 0));
@@ -360,5 +455,12 @@ const Sfx = (() => {
     });
   }
 
-  return { unlock, audioRunning, toggleMute, setPaused, roundOver, organIntro, restartOrgan, stopOrgan, pitchRelease,swing, hit, ballFlight, stopFlight, groundImpact, wallHit, catcherMitt, throwBall, glove, foul, homeRun };
+  // Cut the end-of-round organ short when the next round starts
+  function stopRoundMusic() {
+    if (!ballgamePlay) return;
+    fadeOut(ballgamePlay, 0.4);
+    ballgamePlay = null;
+  }
+
+  return { crowdOn, crowdOff, stopRoundMusic, unlock, audioRunning, toggleMute, setPaused, roundOver, organIntro, restartOrgan, stopOrgan, pitchRelease,swing, hit, ballFlight, stopFlight, groundImpact, wallHit, catcherMitt, throwBall, glove, foul, homeRun };
 })();

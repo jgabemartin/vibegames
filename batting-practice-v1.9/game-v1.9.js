@@ -597,6 +597,7 @@
     rowBag = [];
     midShare = rand(MID_SHARE[0], MID_SHARE[1]); // this round's share of middle-height strikes
     Sfx.stopFlight();
+    Sfx.stopRoundMusic();
     updateHud();
     startReady();
   }
@@ -659,6 +660,7 @@
 
   function releasePitch() {
     Sfx.stopOrgan(); // the organ plays on until the first pitch (no-op once it's done)
+    Sfx.crowdOn(); // quiet clapping through the round (no-op once it's going)
     Sfx.pitchRelease();
     const pos = pitchPos(pitch, 0);
     ball = { ...pos, vx: 0, vy: 0, vz: 0, phase: "pitch" };
