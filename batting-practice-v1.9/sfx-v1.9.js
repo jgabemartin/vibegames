@@ -20,7 +20,13 @@ const Sfx = (() => {
     ballgame: () => typeof BALLGAME_ORGAN_MP3 !== "undefined" && BALLGAME_ORGAN_MP3, // ballgame-organ.mp3
     batHit2: () => typeof BAT_HIT_2_MP3 !== "undefined" && BAT_HIT_2_MP3, // bat-hit-2.mp3
     clapping: () => typeof CROWD_CLAPPING_MP3 !== "undefined" && CROWD_CLAPPING_MP3, // crowd-clapping.mp3
+    glove1: () => typeof GLOVE_1_MP3 !== "undefined" && GLOVE_1_MP3, // glove-1.mp3 ... glove-4.mp3
+    glove2: () => typeof GLOVE_2_MP3 !== "undefined" && GLOVE_2_MP3,
+    glove3: () => typeof GLOVE_3_MP3 !== "undefined" && GLOVE_3_MP3,
+    glove4: () => typeof GLOVE_4_MP3 !== "undefined" && GLOVE_4_MP3,
   };
+  const clipStart = {}; // seconds of leading silence to skip, for clips that need to land on the moment
+  let lastGlove = null; // the glove recording played last, so the next one is different
   let batHit2Start = 0; // leading silence in bat-hit-2.mp3
   let crowd = null; // { src, gain } while the crowd clapping loops during a round
   let crowdWanted = false; // round under way, waiting for the clapping to decode
@@ -42,6 +48,7 @@ const Sfx = (() => {
       decodeEmbedded(b64, buf => {
         clips[name] = buf;
         if (name === "batHit2") batHit2Start = leadIn(buf);
+        if (name.startsWith("glove")) clipStart[name] = leadIn(buf);
         if (name === "clapping" && crowdWanted) crowdOn();
       }, () => {});
     });
@@ -57,6 +64,16 @@ const Sfx = (() => {
     src.connect(gain).connect(master);
     src.start(ctx.currentTime, offset);
     return { src, gain };
+  }
+
+  // One of the recorded glove pops, never the same one twice in a row. False until they've decoded
+  function gloveClip(vol) {
+    const names = ["glove1", "glove2", "glove3", "glove4"].filter(n => clips[n] && n !== lastGlove);
+    if (!names.length) return false;
+    const name = names[Math.floor(Math.random() * names.length)];
+    lastGlove = name;
+    playClip(name, vol, clipStart[name] || 0);
+    return true;
   }
 
   // Fade out and stop a { src, gain } pair
@@ -388,8 +405,10 @@ const Sfx = (() => {
   }
 
   // Leather pop when the ball reaches the catcher
+  // (and a fielder catching or picking up a batted ball)
   function catcherMitt() {
     if (!ready()) return;
+    if (gloveClip(1)) return;
     noise("bandpass", 1400, 0.06, 0.8, 0, 1.2);
     tone("sine", 300, 120, 0.07, 0.3);
   }
@@ -403,6 +422,7 @@ const Sfx = (() => {
   // Lighter leather pop when a fielder or the pitcher catches a throw
   function glove() {
     if (!ready()) return;
+    if (gloveClip(0.55)) return;
     noise("bandpass", 1500, 0.05, 0.4, 0, 1.2);
     tone("sine", 280, 130, 0.06, 0.16);
   }

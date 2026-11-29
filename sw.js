@@ -3,7 +3,7 @@
 // the fixed address (batting-practice/) and the current version's folder.
 // When Batting Practice gets a new version: update BP below and change CACHE, so phones pick it up.
 const BP = "batting-practice-v1.9";
-const CACHE = "vibegames-batting-practice-1.9-4";
+const CACHE = "vibegames-batting-practice-1.9-5";
 const FILES = [
   "batting-practice/",
   "batting-practice/index.html",
@@ -22,6 +22,10 @@ const FILES = [
   `${BP}/crowd-shocked-v1.9.js`,
   `${BP}/crowd-clapping-v1.9.js`,
   `${BP}/ballgame-organ-v1.9.js`,
+  `${BP}/glove-1-v1.9.js`,
+  `${BP}/glove-2-v1.9.js`,
+  `${BP}/glove-3-v1.9.js`,
+  `${BP}/glove-4-v1.9.js`,
 ];
 
 self.addEventListener("install", (e) => {
