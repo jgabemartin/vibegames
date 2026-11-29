@@ -185,7 +185,7 @@ As in real batting practice, the ball comes back in after every pitch:
 - New recorded sounds, on desktop and phone alike:
   - A second bat-crack recording, picked at random against the first for each hit.
   - The crowd gasps when a ball bounces off the outfield wall.
-  - Quiet crowd clapping loops through each round, from the first pitch to the last, and fades out when the round ends.
+  - Soft crowd clapping loops through each round, from the first pitch to the last, and fades out when the round ends.
   - "Take Me Out to the Ballgame" on the organ plays over the end-of-round score, and fades out if you start the next round first.
 - On a phone, the end-of-round summary is also drawn larger (up to about 45%, as much as fits the screen), with the batting average on two lines.
 - Plays on an iPhone (or any phone or tablet) as a home-screen app: tap the field to swing, with on-screen buttons for pause, sound, batting side and restart. On a phone it's played upright, with a tall field shaped to fill the screen. Tablets get the landscape field. The first tap starts the organ intro. It works offline. See "On an iPhone" above.

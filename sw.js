@@ -3,7 +3,7 @@
 // the fixed address (batting-practice/) and the current version's folder.
 // When Batting Practice gets a new version: update BP below and change CACHE, so phones pick it up.
 const BP = "batting-practice-v1.9";
-const CACHE = "vibegames-batting-practice-1.9-3";
+const CACHE = "vibegames-batting-practice-1.9-4";
 const FILES = [
   "batting-practice/",
   "batting-practice/index.html",

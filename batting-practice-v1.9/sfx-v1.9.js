@@ -70,7 +70,7 @@ const Sfx = (() => {
   }
 
   // Quiet crowd clapping, looped from the first pitch of a round to the last
-  const CROWD_VOL = 0.18;
+  const CROWD_VOL = 0.24;
   function crowdOn() {
     if (!ready()) return;
     crowdWanted = true;
