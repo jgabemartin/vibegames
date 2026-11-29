@@ -1984,7 +1984,12 @@
 
   function drawRoundOver() {
     ctx.fillStyle = "rgba(10,12,20,0.72)";
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // On a phone the summary is drawn scaled up so it's readable; W and H here are the scaled-down
+    // drawing area, and off pushes everything below the batting average down when it takes two lines
+    const s = NARROW ? Math.min(1.45, canvas.height / 670) : 1; // as large as fits the screen's height
+    const W = canvas.width / s, H = canvas.height / s;
+    ctx.setTransform(s, 0, 0, s, 0, 0);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff";
@@ -1999,7 +2004,13 @@
     const ba = battingAvg();
     ctx.fillStyle = "#9fe3ff";
     ctx.font = "bold 17px Segoe UI, Arial";
-    ctx.fillText(`Batting average ${ba.text}  (${ba.hits} hits in ${ba.ab} balls in play)`, W / 2, 262);
+    let off = 0;
+    if (NARROW) {
+      ctx.fillText(`Batting average ${ba.text}`, W / 2, 262);
+      ctx.font = "15px Segoe UI, Arial";
+      ctx.fillText(`${ba.hits} hits in ${ba.ab} balls in play`, W / 2, 284);
+      off = 24;
+    } else ctx.fillText(`Batting average ${ba.text}  (${ba.hits} hits in ${ba.ab} balls in play)`, W / 2, 262);
 
     // Breakdown by zone
     const rows = LEGEND.slice().reverse().map((k) => ({
@@ -2012,7 +2023,7 @@
     rows.push({ name: "Strikes / balls", color: "#8a8f99", n: `${c.strike} / ${c.ball}`, pts: 0 });
     ctx.font = "15px Segoe UI, Arial";
     rows.forEach((r, i) => {
-      const y = 290 + i * 24;
+      const y = 290 + off + i * 24;
       ctx.fillStyle = r.color;
       ctx.fillRect(W / 2 - 170, y - 6, 12, 12);
       ctx.textAlign = "left";
@@ -2026,8 +2037,8 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#aaa";
     ctx.font = "14px Segoe UI, Arial";
-    if (round.longest) ctx.fillText(`Longest hit: ${round.longest} ft`, W / 2, 290 + rows.length * 24 + 8);
-    if (history.length > 1) ctx.fillText(`Rounds so far: ${history.join(", ")}`, W / 2, 290 + rows.length * 24 + 30);
+    if (round.longest) ctx.fillText(`Longest hit: ${round.longest} ft`, W / 2, 290 + off + rows.length * 24 + 8);
+    if (history.length > 1) ctx.fillText(`Rounds so far: ${history.join(", ")}`, W / 2, 290 + off + rows.length * 24 + 30);
     if (modeT > 1) {
       ctx.fillStyle = "#fff";
       ctx.font = "bold 18px Segoe UI, Arial";
@@ -2036,6 +2047,7 @@
     ctx.fillStyle = "#aaa";
     ctx.font = "14px Segoe UI, Arial";
     ctx.fillText(`Batting ${batterHand === "R" ? "right" : "left"}-handed · ${TOUCH ? "L / R" : "H"} to switch`, W / 2, H - 16);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   // Title lines appear one after another while the organ plays (seconds)
