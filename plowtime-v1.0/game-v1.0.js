@@ -4178,7 +4178,7 @@ function drawHud(dt) {
 
     // off the road: a red notice that stays up until you're back on it
     if (offRoad && state === "play") {
-      const txt = "OFF ROAD - NO POINTS - FUEL X2.5", ow = textWidth(txt) + 14, oy = Math.round(lh * 0.8);
+      const txt = "OFF ROAD - NO POINTS - FUEL X2", ow = textWidth(txt) + 14, oy = Math.round(lh * 0.8);
       pxBox(g, lw / 2 - ow / 2, oy - 7, ow, 15, "#8a2a22", "#ffb0a0", C_INK);
       pxText(g, txt, lw / 2, oy - 3, performance.now() % 700 < 450 ? "#ffffff" : "#ffd0c4", { align: "center" });
     }
@@ -4698,7 +4698,7 @@ function updateOnRoad(dt) {
   truck.latV = truck.speed * Math.sin(truck.steer);
   truck.lat += truck.latV * dt;
   // The snowbanks keep the truck on the road, until it's a big rig: then it goes over the top, and
-  // from there it drives free. Out there nothing scores and the fuel goes 2.5 times as fast.
+  // from there it drives free. Out there nothing scores and the fuel goes twice as fast.
   const hwE = edges[truck.ei].w / 2, lim = hwE + 0.9;
   bankMsg -= dt;
   if (bigRig) {
@@ -4709,7 +4709,7 @@ function updateOnRoad(dt) {
       truck.steer = 0;
       panelHide();
       setOffRoad(true);
-      setBanner("Off road! No points out here, and fuel burns 2.5x", 2.5);
+      setBanner("Off road! No points out here, and fuel burns 2x", 2.5);
       return;
     }
   } else {
@@ -5144,7 +5144,7 @@ function update(dt, t) {
     const parked = waiting();
     if (!parked) elapsed += dt;
     if (state === "play" && !parked) {
-      fuel -= (0.55 + elapsed * 0.0025) * dt * (offRoad ? 2.5 : 1);
+      fuel -= (0.55 + elapsed * 0.0025) * dt * (offRoad ? 2 : 1);
       if (fuel < 25) {
         lowFuelTimer -= dt;
         if (lowFuelTimer <= 0) { SFX.fx("lowFuel"); lowFuelTimer = 3; }

@@ -101,12 +101,12 @@ Hold the phone sideways. The game asks you to turn it if it's upright.
 - It knocks down anything in its way. Houses, garages, sheds, barns, shops, gas pumps, churches, schools and parked cars cave in to a heap of rubble, with walls and roof flying and the lights going out. Trees, telephone poles, flagpoles, street signs and snow stakes tip over, and crops go flat under the plow. Each crash slows the truck: a lot for a building, a little for a tree or pole.
 - Kids always dive clear of the plow.
 - **Nothing scores off the road:** no points for wrecking things, and no points, combo or fresh-road bonus for anything you hit out there.
-- **Fuel burns 2.5 times as fast** while you're off the road. A red **OFF ROAD - NO POINTS - FUEL X2.5** notice stays up until you're back on it.
+- **Fuel burns twice as fast** while you're off the road. A red **OFF ROAD - NO POINTS - FUEL X2** notice stays up until you're back on it.
 - Whatever you wreck stays wrecked for the rest of the shift. Everything is back up for the next one.
 
 ### Fuel
 
-- The fuel gauge at the top right slowly runs down, a little faster as the shift goes on, and 2.5 times as fast off the road. It flashes and beeps when it's low.
+- The fuel gauge at the top right slowly runs down, a little faster as the shift goes on, and twice as fast off the road. It flashes and beeps when it's low.
 - **Red gas cans** on the road add fuel. They turn up more often when you're running low.
 - When the tank is empty, the truck stalls and the shift ends.
 
@@ -185,7 +185,7 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 - Pick your way at intersections with big street-sign buttons.
 - An air horn that brings kids running out to cheer and throw snowballs.
 - Presents you hit land in the empty dump box and fill it up.
-- Hit 10 in a row to earn the big rig, with exhaust stacks and a plow 50% bigger, and drive off the road anywhere on the map to wreck anything, for no points and 2.5 times the fuel. It ends 3 seconds after you're back on a road.
+- Hit 10 in a row to earn the big rig, with exhaust stacks and a plow 50% bigger, and drive off the road anywhere on the map to wreck anything, for no points and twice the fuel. It ends 3 seconds after you're back on a road.
 - About 8,500 real buildings in their real shapes, with a dozen house styles, barns and garages, and shops with signs and lit windows.
 - The real farm fields, forests and marshes, from the USDA's 2025 satellite crop map, with brush, the odd footpath and a shack with a smoking burn barrel in each square mile.
 - A second opening page inviting you to find Santa's shipping HQ and the huts in the woods, with what you've found so far.
