@@ -56,6 +56,8 @@ const PT_FILES = [
   `${PT}/bonks-v1.0.js`,
   `${PT}/trees-v1.0.js`,
   `${PT}/wrecks-v1.0.js`,
+  `${PT}/rig-music-v1.0.js`,
+  `${PT}/santa-v1.0.js`,
   `${PT}/game-v1.0.js`,
 ];
 

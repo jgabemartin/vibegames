@@ -3754,7 +3754,7 @@ function updatePort(dt, t) {
     popup("+250", truck.x, truck.y, "#ffd23a", true);
     setBanner("HO HO HO! Santa's secret port! Full tank, +250", 5);
     SFX.fx("golden");
-    SFX.jingle(true);
+    if (!SFX.santa()) SFX.jingle(true);   // the choir and Santa's ho-ho-ho, or Jingle Bells if they didn't load
     burstAt(truck.x, truck.y, 60, 6);
   }
 }
@@ -3808,6 +3808,11 @@ function updateHermit(dt, t) {
     if (!everShacks.has(h.id)) { everShacks.add(h.id); store("plowtime-shacks", [...everShacks].join(",")); }
     popup("HOWDY!", m.x, m.y, "#ffe9b0", false);
     SFX.fx("hey");
+    // they fill the plow's tank from the can by the woodpile, once a shift at each hut
+    fuel = 100;
+    popup("FULL TANK", truck.x, truck.y, "#ff8a3a", true);
+    setBanner("Howdy! They filled your tank from the can by the woodpile", 4);
+    SFX.fx("gas");
   }
 }
 
@@ -4009,6 +4014,7 @@ function pause(on) {
   showScreen(on ? "paused" : null);
   drawButtons();
   if (on) SFX.drive(0, 0);
+  SFX.rigHush(on);
 }
 function togglePause() {
   if (state === "play") pause(!paused);
@@ -4280,7 +4286,7 @@ function drawSecrets(g) {
   const huts = [
     "EVERY SQUARE MILE WITH WOODS HAS A HUT HIDDEN",
     "BY A FOOTPATH. LOOK FOR BURN-BARREL SMOKE ABOVE",
-    "THE TREES, THEN DRIVE UP AND SAY HOWDY.",
+    "THE TREES. SAY HOWDY AND THEY FILL YOUR TANK.",
   ];
   const w = Math.min(lw - 8, Math.max(...[...santa, ...huts].map((s) => textWidth(s))) + 30);
   const h = 24 + 14 + santa.length * 10 + 12 + 14 + huts.length * 10 + 12 + 14 + 6;
@@ -5179,6 +5185,7 @@ function update(dt, t) {
     updateDebris(dt);
     SFX.drive(truck.speed, state === "play" ? (plowing.length ? 2.5 : 1) : 0);
     SFX.sleds(sledD, sledAway);
+    SFX.rig(bigRig && state === "play");
   } else {
     updateItems(dt, t);
     updateDebris(dt);
@@ -5191,6 +5198,8 @@ function update(dt, t) {
 // road, so they never get in the way, and a snowball that hits splats on the screen for a moment.
 const HORN_COOLDOWN = 0;   // blow it as often as you like
 let hornTimer = 0;
+// each blast of the horn cheers once, when its first kid reaches the edge of the road
+let hornBlast = 0, cheeredBlast = 0;
 const fans = [], snowballs = [], splats = [];
 const snowballGeo = (() => { const b = new Builder(); b.add(T.sph, 0, 0, 0, 0.32, 0.32, 0.32, SNOW); return b.geometry(); })();
 
@@ -5212,7 +5221,7 @@ function addFan(x, y, tx, ty, variant) {
   scene.add(mesh);
   fans.push({
     mesh, x, y, tx, ty, state: "run", t: 0, phase: Math.random() * TAU,
-    thrower: Math.random() < 0.55, throws: 1 + Math.floor(Math.random() * 3), nextThrow: 0.6 + Math.random() * 1.2,
+    blast: hornBlast, thrower: Math.random() < 0.55, throws: 1 + Math.floor(Math.random() * 3), nextThrow: 0.6 + Math.random() * 1.2,
     speed: 4 + Math.random() * 1.5,
   });
 }
@@ -5220,6 +5229,7 @@ function addFan(x, y, tx, ty, variant) {
 function blowHorn() {
   if (state !== "play" || paused || hornTimer > 0) return;
   hornTimer = HORN_COOLDOWN;
+  hornBlast++;
   SFX.fx("airhorn");
   shake = Math.max(shake, 0.15);
   // houses on this road and the roads just ahead, 90-260 m up the road, so the kids are waiting out front
@@ -5283,7 +5293,6 @@ function blowHorn() {
       }
     }
   }
-  setTimeout(() => SFX.fx("cheer"), 700);
 }
 
 function throwSnowball(f) {
@@ -5321,6 +5330,8 @@ function updateFans(dt, t) {
       f.mesh.position.set(f.x, Math.abs(Math.sin(f.t * 15 + f.phase)) * 0.3, -f.y);
     } else if (f.state === "run") {
       const dx = f.tx - f.x, dy = f.ty - f.y, d = Math.hypot(dx, dy);
+      // the cheer goes up as the first kid of this blast gets to the snowbank
+      if (d < 2.5 && f.blast > cheeredBlast) { cheeredBlast = f.blast; SFX.fx("cheer"); }
       if (d < 0.3) f.state = "cheer";
       else {
         const step = Math.min(d, f.speed * dt);

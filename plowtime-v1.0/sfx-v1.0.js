@@ -4,14 +4,17 @@
 // that take turns: six magic chimes and puffs for the presents (gifts-v1.0.js), two dog barks
 // (barks-v1.0.js), the kids cheering (cheers-v1.0.js) and a cartoon bonk for knocking over mailboxes, signs,
 // poles, stakes and barrels (bonks-v1.0.js), two trees crashing down (trees-v1.0.js) and a building
-// smashed in (wrecks-v1.0.js). If one doesn't load, its made-in-code sound plays.
+// smashed in (wrecks-v1.0.js), the choir and Santa's ho-ho-ho for finding his HQ (santa-v1.0.js),
+// plus the big rig's song (rig-music-v1.0.js), looping while the big rig lasts.
+// If one doesn't load, its made-in-code sound plays.
 // The rest are made in code: the blade scraping the road, snow thumps, mailbox clangs, sleigh bells,
 // a dog's bark, a kid's "wheee", a low-fuel beep, a Jingle Bells tune and more.
 const SFX = (() => {
   let ctx = null, master = null, muted = false, noise = null;
-  let engine = null, scrape = null, music = null, sledV = null;
+  let engine = null, scrape = null, music = null, sledV = null, rigV = null;
   const clips = {}, sets = { gift: [], bark: [], cheer: [], bonk: [], tree: [], wreck: [] }, turns = { gift: 0, bark: 0, cheer: 0, bonk: 0, tree: 0, wreck: 0 };
   let lastTree = -9;
+  const santaClips = [];   // the choir, then Santa: played as recorded, not tidied
 
   // ---- recordings ----
   function loadClips() {
@@ -19,17 +22,19 @@ const SFX = (() => {
       engine: typeof ENGINE_MP3 !== "undefined" && ENGINE_MP3,
       horn: typeof HORN_MP3 !== "undefined" && HORN_MP3,
       sled: typeof SLED_MP3 !== "undefined" && SLED_MP3,
+      rig: typeof RIG_M4A !== "undefined" && RIG_M4A,
     };
     for (const k in src) {
       if (!src[k]) continue;
       decode(src[k], (buf) => {
-        clips[k] = k === "engine" ? seamless(buf, 0.6) : k === "sled" ? seamless(buf, 0.4) : buf;
+        clips[k] = k === "engine" ? seamless(buf, 0.6) : k === "sled" ? seamless(buf, 0.4) : k === "rig" ? song(buf) : buf;
         if (k === "engine" && engine && !engine.s) { stopLoops(); startLoops(); }   // the made-in-code engine got going first
       });
     }
     const lists = { gift: typeof GIFT_MP3S !== "undefined" && GIFT_MP3S, bark: typeof BARK_MP3S !== "undefined" && BARK_MP3S,
                     cheer: typeof CHEER_MP3S !== "undefined" && CHEER_MP3S, bonk: typeof BONK_MP3S !== "undefined" && BONK_MP3S,
                     tree: typeof TREE_MP3S !== "undefined" && TREE_MP3S, wreck: typeof WRECK_MP3S !== "undefined" && WRECK_MP3S };
+    if (typeof SANTA_MP3S !== "undefined") SANTA_MP3S.forEach((b64, i) => decode(b64, (buf) => { santaClips[i] = buf; }));
     for (const k in lists) if (lists[k]) lists[k].forEach((b64, i) => decode(b64, (buf) => { sets[k][i] = tidy(buf); }));
   }
 
@@ -68,6 +73,52 @@ const SFX = (() => {
       }
     }
     return out;
+  }
+
+  // the big rig's song, a phone recording: the quiet start and the fade at the end cut off, turned up so
+  // its loudest moment is full volume, and the end blended into the start so it loops
+  function song(buf) {
+    const c0 = buf.getChannelData(0), W = Math.floor(buf.sampleRate * 0.25);
+    const loud = (i) => { let s = 0; for (let j = i; j < Math.min(c0.length, i + W); j++) s += c0[j] * c0[j]; return Math.sqrt(s / W); };
+    let a = 0, b = c0.length - W;
+    while (a < b && loud(a) < 0.008) a += W;
+    while (b > a && loud(b) < 0.008) b -= W;
+    let peak = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(d[i])); }
+    const k = peak > 0 ? 1 / peak : 1, F = Math.floor(buf.sampleRate * 1.5), n = b - a - F;
+    const out = ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const s = buf.getChannelData(c), d = out.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = s[a + i] * k;
+      for (let i = 0; i < F; i++) { const u = i / F; d[i] = (s[a + i] * Math.sqrt(u) + s[a + n + i] * Math.sqrt(1 - u)) * k; }
+    }
+    return out;
+  }
+
+  // the big rig's song: on while the big rig lasts, from the top each time one is earned. A compressor
+  // lifts the quiet parts so it carries over the engine. hush quiets it while the game is paused.
+  const RIG_VOL = 1.5;
+  function rig(on) {
+    if (!ctx || !clips.rig) return;
+    const t = ctx.currentTime;
+    if (on && !rigV) {
+      const s = ctx.createBufferSource(), comp = ctx.createDynamicsCompressor(), g = ctx.createGain();
+      s.buffer = clips.rig; s.loop = true;
+      comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.01; comp.release.value = 0.25;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.setTargetAtTime(RIG_VOL, t, 0.15);
+      s.connect(comp).connect(g).connect(master);
+      s.start(t);
+      rigV = { s, g };
+    } else if (!on && rigV) {
+      const v = rigV;
+      rigV = null;
+      v.g.gain.setTargetAtTime(0.0001, t, 0.4);
+      setTimeout(() => v.s.stop(), 2500);
+    }
+  }
+  function rigHush(h) {
+    if (rigV) rigV.g.gain.setTargetAtTime(h ? 0.0001 : RIG_VOL, ctx.currentTime, 0.1);
   }
 
   // play the next sound of a set, if any has loaded
@@ -184,6 +235,7 @@ const SFX = (() => {
     const e = engine, s = scrape;
     setTimeout(() => { if (e.s) e.s.stop(); else { e.o1.stop(); e.o2.stop(); } s.s.stop(); }, 600);
     engine = scrape = null;
+    rig(false);
     if (sledV) {
       const v = sledV;
       v.g.gain.setTargetAtTime(0.0001, t, 0.1);
@@ -231,6 +283,22 @@ const SFX = (() => {
   }
 
   // ---- one-shots ----
+  // Santa's HQ found: the choir, and as its last chord fades, Santa's ho-ho-ho and sleigh. False if they
+  // haven't loaded, so the made-in-code tune can play instead.
+  const CHOIR_END = 9.7;   // seconds into the choir where its music stops and the echo fades
+  function santa() {
+    const [choir, ho] = santaClips;
+    if (!ready() || muted || !choir || !ho) return false;
+    const t = ctx.currentTime + 0.05, g = ctx.createGain();
+    g.gain.setValueAtTime(0.75, t);
+    g.gain.setValueAtTime(0.75, t + CHOIR_END);
+    g.gain.linearRampToValueAtTime(0.0001, t + CHOIR_END + 0.8);
+    const s1 = ctx.createBufferSource(); s1.buffer = choir; s1.connect(g).connect(master); s1.start(t); s1.stop(t + CHOIR_END + 0.9);
+    const g2 = ctx.createGain(); g2.gain.value = 0.85;
+    const s2 = ctx.createBufferSource(); s2.buffer = ho; s2.connect(g2).connect(master); s2.start(t + CHOIR_END);
+    return true;
+  }
+
   const play = {
     thump(big) {
       const t = ctx.currentTime;
@@ -461,6 +529,6 @@ const SFX = (() => {
     setTimeout(() => g.disconnect(), 400);
   }
 
-  return { init, setMuted, startLoops, stopLoops, drive, sleds, fx, jingle, stopMusic, get muted() { return muted; },
-    get recordings() { return { loaded: Object.keys(clips), sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.filter(Boolean).length])), turns, engine: engine ? (engine.s ? "recorded" : "code") : "off", sled: sledV ? +sledV.g.gain.value.toFixed(3) : "off", state: ctx && ctx.state }; } };
+  return { init, setMuted, startLoops, stopLoops, drive, sleds, rig, rigHush, santa, fx, jingle, stopMusic, get muted() { return muted; },
+    get recordings() { return { loaded: Object.keys(clips), santa: santaClips.filter(Boolean).length, sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.filter(Boolean).length])), turns, engine: engine ? (engine.s ? "recorded" : "code") : "off", sled: sledV ? +sledV.g.gain.value.toFixed(3) : "off", rig: rigV ? +rigV.g.gain.value.toFixed(3) : "off", state: ctx && ctx.state }; } };
 })();
