@@ -83,6 +83,19 @@ def simplify(pts, tol=1.2):
     return [p for p, k in zip(pts, keep) if k]
 
 
+def oneway(tags):
+    """1 if traffic only goes from the road's first point to its last (like each side of a divided
+    parkway), -1 if only the other way, 0 if both."""
+    v = tags.get("oneway", "")
+    if v in ("yes", "true", "1"):
+        return 1
+    if v in ("-1", "reverse"):
+        return -1
+    if v == "no":
+        return 0
+    return 1 if tags.get("junction") in ("roundabout", "circular") or tags.get("highway") in ("motorway", "motorway_link") else 0
+
+
 def road_class(hw):
     if hw.startswith(("motorway", "trunk", "primary")):
         return 0
@@ -220,7 +233,7 @@ def main():
         flat = []
         for x, y in pts:
             flat += [round(x, 1), round(y, 1)]
-        edges_out.append([node_ids[a], node_ids[b], nm(name), road_class(tags["highway"]), nm(ref), flat])
+        edges_out.append([node_ids[a], node_ids[b], nm(name), road_class(tags["highway"]), nm(ref), flat, oneway(tags)])
 
     # spatial grid of edge segments for the address/POI lookups below
     G = 60.0

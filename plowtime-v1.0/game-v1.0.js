@@ -165,6 +165,7 @@ const edges = M.edges.map((e, i) => {
     miny = Math.min(miny, pts[j + 1]); maxy = Math.max(maxy, pts[j + 1]);
   }
   return { i, a: e[0], b: e[1], name: M.names[e[2]] || "Unnamed road", ref: M.names[e[4]] || "", cls: e[3], w: ROAD_W[e[3]],
+           oneway: e[6] || 0,   // 1: traffic only from a to b (one side of the divided parkway), -1: only b to a
            pts, cum, len, houses: [], bins: null, minx, miny, maxx, maxy };
 });
 for (const e of edges) {
@@ -209,9 +210,21 @@ function nodeOptions(ei, dir) {
   for (const oi of node.edges) {
     if (oi === ei) continue;
     const o = edges[oi], odir = o.a === n ? 1 : -1;
+    if (o.oneway && odir !== o.oneway) continue;   // no going the wrong way down one side of a divided road
     travelAt(oi, odir, Math.min(18, o.len), tmpB);
     const hout = Math.atan2(tmpB[0] - node.x, tmpB[1] - node.y);
     list.push({ edge: oi, dir: odir, turn: wrapAng(hout - hin), name: o.name, ref: o.ref, node: n });
+  }
+  // the end of one side of a divided road, at the edge of the map: cross over to the start of the other side
+  let hop = false;
+  if (!list.length && e.oneway) {
+    let best = null, bd = 120;
+    for (const o of edges) {
+      if (!o.oneway || o === e) continue;
+      const st = nodes[o.oneway > 0 ? o.a : o.b], d = Math.hypot(st.x - node.x, st.y - node.y) - (o.name === e.name ? 50 : 0);
+      if (d < bd) { bd = d; best = o; }
+    }
+    if (best) { list.push({ edge: best.i, dir: best.oneway, turn: Math.PI, name: best.name, ref: best.ref, node: n }); hop = true; }
   }
   list.sort((p, q) => p.turn - q.turn);
   let def = null;
@@ -220,7 +233,7 @@ function nodeOptions(ei, dir) {
     const score = Math.abs(o.turn) - (same ? 1.2 : 0);
     if (!def || score < def.score) def = { o, score };
   }
-  return { node: n, list, def: def ? def.o : null, boundary: node.boundary };
+  return { node: n, list, def: def ? def.o : null, boundary: node.boundary, hop };
 }
 
 // ============================================================ grids for scenery placement
@@ -3364,7 +3377,7 @@ function makeItem(kind, ei, s, lat, variant, extra) {
   if (drift) it.face = Math.atan2(it.ex, it.ey) + (it.flip ? Math.PI : 0);
   // snowmobiles ride up or down the road, keeping to the right like any other traffic
   if (kind === "snowmobile") {
-    if (!it.dir) it.dir = Math.random() < 0.5 ? 1 : -1;
+    if (!it.dir) it.dir = edges[ei].oneway || (Math.random() < 0.5 ? 1 : -1);
     it.lane = clamp(Math.abs(lat), 1.8, edges[ei].w / 2 - 2);
     it.lat = it.lane * it.dir;
     it.v = it.cruise = 6 + Math.random() * 4;   // 13 to 22 mph: slower than the truck, so it can catch them
@@ -3460,6 +3473,9 @@ function clearItems() {
 let state = "loading";
 let paused = false;
 let score = 0, best = +(store("plowtime-best") || 0);
+// the secrets found over all shifts, for the second opening page: Santa's port, and which shacks
+let everSanta = store("plowtime-santa") === "1";
+const everShacks = new Set((store("plowtime-shacks") || "").split(",").filter(Boolean));
 let fuel = 100, elapsed = 0, combo = 0, comboTimer = 0, bestCombo = 0;
 let stats = {};
 let stallTimer = 0, lowFuelTimer = 0;
@@ -3733,6 +3749,7 @@ function updatePort(dt, t) {
   // found it! A full tank and a bonus, once a shift
   if (!portFound && state === "play" && !truck.free && truck.ei === portLane.i && !waiting()) {
     portFound = true;
+    if (!everSanta) { everSanta = true; store("plowtime-santa", "1"); }
     score += 250; fuel = 100;
     popup("+250", truck.x, truck.y, "#ffd23a", true);
     setBanner("HO HO HO! Santa's secret port! Full tank, +250", 5);
@@ -3788,6 +3805,7 @@ function updateHermit(dt, t) {
   m.arm.rotation.z = near && (m.out > 0.5 || shy) ? -0.3 + Math.sin(t * 8) * 0.45 : -2.9;
   if (m.out >= 1 && near && !down && !metHermits.has(h.id)) {
     metHermits.add(h.id);
+    if (!everShacks.has(h.id)) { everShacks.add(h.id); store("plowtime-shacks", [...everShacks].join(",")); }
     popup("HOWDY!", m.x, m.y, "#ffe9b0", false);
     SFX.fx("hey");
   }
@@ -3970,10 +3988,10 @@ function pickStart(i) {
   SFX.init();
   startShift(i);
 }
-let summaryShownAt = 0, summaryPage = 0, routeCanvas = null;   // page 0: route map, page 1: the numbers
+let summaryShownAt = 0, summaryPage = 0, routeCanvas = null, titlePage = 0;   // title page 1: the secrets to find   // page 0: route map, page 1: the numbers
 function screenTap() {
   SFX.init();
-  if (state === "title") showPick();
+  if (state === "title") { if (titlePage === 0) titlePage = 1; else showPick(); }
   else if (state === "pick") startShift();
   else if (state === "summary" && performance.now() - summaryShownAt > 1200) {
     if (summaryPage === 0) { summaryPage = 1; summaryShownAt = performance.now() - 700; }
@@ -4160,7 +4178,7 @@ function drawHud(dt) {
 
     // off the road: a red notice that stays up until you're back on it
     if (offRoad && state === "play") {
-      const txt = "OFF ROAD - NO POINTS - FUEL X3", ow = textWidth(txt) + 14, oy = Math.round(lh * 0.8);
+      const txt = "OFF ROAD - NO POINTS - FUEL X2.5", ow = textWidth(txt) + 14, oy = Math.round(lh * 0.8);
       pxBox(g, lw / 2 - ow / 2, oy - 7, ow, 15, "#8a2a22", "#ffb0a0", C_INK);
       pxText(g, txt, lw / 2, oy - 3, performance.now() % 700 < 450 ? "#ffffff" : "#ffd0c4", { align: "center" });
     }
@@ -4198,7 +4216,7 @@ function drawHud(dt) {
     pxText(g, p.text, sx, sy, p.color, { scale: p.big ? 2 : 1, align: "center" });
   }
 
-  if (state === "title") drawTitle(g);
+  if (state === "title") (titlePage ? drawSecrets : drawTitle)(g);
   else if (state === "pick") {
     const [, y] = card(g, Math.min(lw - 8, 250), 150);
     pxText(g, "WHERE TO START?", lw / 2, y + 8, C_GOLD, { scale: 2, align: "center", shadow: "#7a4a00" });
@@ -4248,6 +4266,44 @@ function drawTitle(g) {
   if (blinkOn()) pxText(g, isTouch ? "TAP TO START" : "PRESS SPACE TO START", lw / 2, y + 2, "#ffffff", { align: "center" });
   y += 14;
   pxText(g, "MAP DATA (C) OPENSTREETMAP CONTRIBUTORS", lw / 2, y, "#7f8db0", { align: "center", shadow: false });
+}
+
+// The second opening page: an invitation to find Santa's shipping HQ and the shacks in the woods,
+// with what this player has found so far.
+function drawSecrets(g) {
+  const santa = [
+    "SANTA RUNS A SHIPPING HQ SOMEWHERE AROUND HERE.",
+    "IT'S ON THE LAKE SHORE, DOWN A LANE YOU WON'T",
+    "FIND ON ANY MAP. LOOK FOR THE SEARCHLIGHTS!",
+    "FIND IT FOR A BIG BONUS AND A FULL TANK.",
+  ];
+  const huts = [
+    "EVERY SQUARE MILE WITH WOODS HAS A HUT HIDDEN",
+    "BY A FOOTPATH. LOOK FOR BURN-BARREL SMOKE ABOVE",
+    "THE TREES, THEN DRIVE UP AND SAY HOWDY.",
+  ];
+  const w = Math.min(lw - 8, Math.max(...[...santa, ...huts].map((s) => textWidth(s))) + 30);
+  const h = 24 + 14 + santa.length * 10 + 12 + 14 + huts.length * 10 + 12 + 14 + 6;
+  const [x, y0] = card(g, w, h);
+  let y = y0 + 7;
+  pxText(g, "SECRETS TO FIND", lw / 2, y, C_GOLD, { scale: 2, align: "center", shadow: "#7a4a00" });
+  y += 22;
+  // a present for Santa's HQ: red box, gold ribbon
+  g.fillStyle = "#d8342c"; g.fillRect(x + 8, y, 9, 8); g.fillStyle = "#f2b51c"; g.fillRect(x + 12, y, 1, 8); g.fillRect(x + 8, y + 3, 9, 1); g.fillRect(x + 10, y - 2, 5, 2);
+  pxText(g, "SANTA'S SHIPPING HQ", x + 22, y, "#ff8a80");
+  if (everSanta) pxText(g, "FOUND!", x + w - 8, y, "#5ad16a", { align: "right" });
+  y += 13;
+  for (const s of santa) { pxText(g, s, x + 22, y, "#ffffff"); y += 10; }
+  y += 6;
+  // a hut: brown walls, rusty roof, a puff of smoke
+  g.fillStyle = "#7a6048"; g.fillRect(x + 9, y + 3, 8, 5); g.fillStyle = "#8a4a2e"; g.fillRect(x + 8, y + 1, 10, 2); g.fillStyle = "#ffc86a"; g.fillRect(x + 14, y + 4, 2, 2);
+  g.fillStyle = "#8a8f9e"; g.fillRect(x + 15, y - 2, 2, 2); g.fillRect(x + 16, y - 4, 2, 2);
+  pxText(g, "HUTS IN THE WOODS", x + 22, y, "#ffd08a");
+  if (everShacks.size) pxText(g, `${everShacks.size} VISITED`, x + w - 8, y, "#5ad16a", { align: "right" });
+  y += 13;
+  for (const s of huts) { pxText(g, s, x + 22, y, "#ffffff"); y += 10; }
+  y += 10;
+  if (blinkOn()) pxText(g, isTouch ? "TAP TO PICK WHERE TO START" : "PRESS SPACE TO PICK WHERE TO START", lw / 2, y, "#ffffff", { align: "center" });
 }
 
 let summaryData = null;
@@ -4507,7 +4563,7 @@ function updateFree(dt) {
   // on a road: is it going our way?
   const e = edges[q.ei], dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1;
   const h = dir > 0 ? q.h : q.h + Math.PI, off = wrapAng(truck.yaw - h);
-  if (Math.abs(off) > 0.5) return;
+  if (Math.abs(off) > 0.5 || (e.oneway && dir !== e.oneway)) return;   // facing the wrong way down a one-way side: keep going
   truck.free = false;
   truck.ei = q.ei; truck.dir = dir;
   truck.u = dir > 0 ? q.s : e.len - q.s;
@@ -4603,7 +4659,7 @@ function updateOnRoad(dt) {
   const showDist = Math.max(120, truck.speed * 6.5);
   if (state === "play" && ahead.list.length >= 2 && remaining < showDist) { panelRemaining = remaining; panelShow(ahead); }
   else panelHide();
-  if (state === "play" && ahead.list.length === 0 && remaining < 70 && panelLockMsg !== ahead.node) {
+  if (state === "play" && (ahead.list.length === 0 || ahead.hop) && remaining < 70 && panelLockMsg !== ahead.node) {
     panelLockMsg = ahead.node;
     setBanner(ahead.boundary ? "End of your plow route — turning around" : "Dead end — turning around", 3);
   }
@@ -4642,7 +4698,7 @@ function updateOnRoad(dt) {
   truck.latV = truck.speed * Math.sin(truck.steer);
   truck.lat += truck.latV * dt;
   // The snowbanks keep the truck on the road, until it's a big rig: then it goes over the top, and
-  // from there it drives free. Out there nothing scores and the fuel goes 3 times as fast.
+  // from there it drives free. Out there nothing scores and the fuel goes 2.5 times as fast.
   const hwE = edges[truck.ei].w / 2, lim = hwE + 0.9;
   bankMsg -= dt;
   if (bigRig) {
@@ -4653,7 +4709,7 @@ function updateOnRoad(dt) {
       truck.steer = 0;
       panelHide();
       setOffRoad(true);
-      setBanner("Off road! No points out here, and fuel burns 3x", 2.5);
+      setBanner("Off road! No points out here, and fuel burns 2.5x", 2.5);
       return;
     }
   } else {
@@ -5088,7 +5144,7 @@ function update(dt, t) {
     const parked = waiting();
     if (!parked) elapsed += dt;
     if (state === "play" && !parked) {
-      fuel -= (0.55 + elapsed * 0.0025) * dt * (offRoad ? 3 : 1);
+      fuel -= (0.55 + elapsed * 0.0025) * dt * (offRoad ? 2.5 : 1);
       if (fuel < 25) {
         lowFuelTimer -= dt;
         if (lowFuelTimer <= 0) { SFX.fx("lowFuel"); lowFuelTimer = 3; }
@@ -5463,7 +5519,7 @@ function boot() {
   if (/[?&]autostart\b/.test(Q)) startShift();
   if (/[?&]elapsed=(\d+)/.test(Q)) elapsed = +RegExp.$1;
   // a handle for testing from the browser console
-  window.PLOWTIME = { VERSION, poles: chunkPoles, trails: trailCache, blds, bldDist, chunks, portLane, portSite, get portFound() { return portFound; }, portFolk, portMove, hermit, metHermits, chunkTrails, shackAt, trailOpen, inLake, get items() { return items; }, truck, edges, nodes, get state() { return state; }, choose, startShift, set fuel(v) { fuel = v; }, get horn() { return { fans: fans.length, snowballs: snowballs.length, splats: splats.length }; },
+  window.PLOWTIME = { VERSION, nodeOptions, poles: chunkPoles, trails: trailCache, blds, bldDist, chunks, portLane, portSite, get portFound() { return portFound; }, portFolk, portMove, hermit, metHermits, chunkTrails, shackAt, trailOpen, inLake, get items() { return items; }, truck, edges, nodes, get state() { return state; }, choose, startShift, set fuel(v) { fuel = v; }, get horn() { return { fans: fans.length, snowballs: snowballs.length, splats: splats.length }; },
     get bed() { return bedGifts.length; }, signPos: (n) => signs.has(n) ? [signs.get(n).position.x, -signs.get(n).position.z] : null, bigRig: earnBigRig, get rig() { return bigRig; }, get rigRoadT() { return rigRoadT; }, get combo() { return combo; }, landAt, nearestRoad, pickStart, get depart() { return truck.depart; }, get elapsed() { return elapsed; }, get plowK() { return plowK; }, set combo(v) { combo = v; comboTimer = 6; },
     get sky() { const ms = SKY.clock(nightNow()), m = SKY.moon(ms), s = SKY.sun(ms), d = (v) => +(v * 180 / Math.PI).toFixed(1); return { sunset: new Date(SKY.sunset).toISOString(), clock: new Date(ms).toISOString(), moonAz: d(m.az), moonAlt: d(m.alt), sunAz: d(s.az), sunAlt: d(s.alt), shown: moon.visible, opacity: +moon.material.opacity.toFixed(2) }; },
     get info() { return { calls: renderer.info.render, crops: flatCrops.size, signs: signDown.size, fans: fans.map((f) => [f.x, f.y]), tris: [...chunks.values()].reduce((a, c) => a + (c.m1 ? c.m1.geometry.attributes.position.count : 0) + (c.crop && c.crop.mesh ? c.crop.mesh.geometry.attributes.position.count : 0), 0) }; },
