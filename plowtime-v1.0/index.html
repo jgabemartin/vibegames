@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>PlowTime v1.0</title>
+<!-- Home-screen app on phones: the manifest, icon and offline cache live at fixed addresses
+     (../plowtime/ and ../sw.js) so an installed app keeps working after a version bump -->
+<meta name="theme-color" content="#0e1630">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PlowTime">
+<link rel="manifest" href="../plowtime/manifest.webmanifest">
+<link rel="apple-touch-icon" href="../plowtime/icon-180.png">
+<script>
+  // Phones and tablets get the touch controls; phones also get the "turn sideways" notice.
+  // ?touch and ?phone force them, for testing on a computer
+  (() => {
+    const q = location.search, root = document.documentElement.classList;
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    const phone = /[?&]phone\b/.test(q) || (coarse && Math.min(screen.width, screen.height) < 500);
+    if (phone || coarse || /[?&]touch\b/.test(q)) root.add("touch");
+    if (phone) root.add("phone");
+  })();
+</script>
+<link rel="stylesheet" href="style-v1.0.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="steer-pads" aria-hidden="true"><div class="pad left">&#9664;</div><div class="pad right">&#9654;</div></div>
+  <div id="top-buttons">
+    <button type="button" data-act="pause" aria-label="Pause">Pause</button>
+    <button type="button" data-act="sound" aria-label="Sound on or off">Sound on</button>
+  </div>
+  <button type="button" id="horn-btn" class="off" aria-label="Horn">Horn</button>
+  <div id="turn-panel" hidden>
+    <div id="turn-options"></div>
+  </div>
+
+  <!-- The title, summary and pause screens are drawn on the HUD canvas in the pixel font, like SkyRaider.
+       These layers only catch the tap that starts or resumes a shift; the text here is for screen readers. -->
+  <div id="title" class="screen">
+    <h1 class="sr-only">PlowTime <small>v1.0</small></h1>
+    <p class="sr-only">Plow the snowy back roads of Hamlin, NY. Tap or press Space to start your shift. Map data &copy; OpenStreetMap contributors. Building data from Monroe County, NY GIS. Fields and forests from the USDA NASS Cropland Data Layer.</p>
+  </div>
+  <div id="pick" class="screen" hidden><p class="sr-only">Choose where to start your shift.</p><div id="pick-options"></div></div>
+  <div id="summary" class="screen" hidden><p class="sr-only">Shift over. Tap or press Space to start a new shift.</p></div>
+  <div id="paused" class="screen" hidden><p class="sr-only">Paused. Tap or press P to keep plowing.</p></div>
+  <div id="loading" class="screen"><div class="loading-text">LOADING HAMLIN...</div></div>
+
+  <!-- Shown only on a phone held upright. Its rule lives here with the text, so a phone holding an
+       older copy of the stylesheet can't show it at the wrong time -->
+  <style>
+    #rotate { display: none; }
+    @media (orientation: portrait) {
+      html.phone #rotate {
+        display: flex; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center;
+        box-sizing: border-box; padding: 24px; text-align: center; font: bold 1.2rem monospace; letter-spacing: 0.08em; background: #0e1630; color: #f2d16b;
+      }
+    }
+  </style>
+  <div id="rotate">TURN YOUR PHONE SIDEWAYS TO PLOW</div>
+
+  <script src="three.min.js"></script>
+  <script src="map-v1.0.js"></script>
+  <script src="buildings-v1.0.js"></script>
+  <script src="land-v1.0.js"></script>
+  <script src="engine-loop-v1.0.js"></script>
+  <script src="horn-v1.0.js"></script>
+  <script src="sled-loop-v1.0.js"></script>
+  <script src="gifts-v1.0.js"></script>
+  <script src="barks-v1.0.js"></script>
+  <script src="cheers-v1.0.js"></script>
+  <script src="bonks-v1.0.js"></script>
+  <script src="trees-v1.0.js"></script>
+  <script src="wrecks-v1.0.js"></script>
+  <script src="sfx-v1.0.js"></script>
+  <script src="game-v1.0.js"></script>
+  <script>
+    // Offline play for the home-screen app. Service workers need https (or a local test server),
+    // so this is skipped when the page is opened straight from disk
+    const secure = location.protocol === "https:" || location.hostname === "localhost";
+    if ("serviceWorker" in navigator && secure) navigator.serviceWorker.register("../sw.js", { scope: "../" });
+  </script>
+</body>
+</html>

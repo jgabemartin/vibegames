@@ -1,7 +1,8 @@
-// Offline cache for the home-screen version of Batting Practice, served from GitHub Pages
-// (https://jgabemartin.github.io/vibegames/). It sits at the top of the site so it covers both
-// the fixed address (batting-practice/) and the current version's folder.
+// Offline cache for the home-screen versions of Batting Practice and PlowTime, served from GitHub Pages
+// (https://jgabemartin.github.io/vibegames/). It sits at the top of the site so it covers both games'
+// fixed addresses (batting-practice/, plowtime/) and their current versions' folders.
 // When Batting Practice gets a new version: update BP below and change CACHE, so phones pick it up.
+// When PlowTime gets a new version: update PT below and change PT_CACHE.
 const BP = "batting-practice-v1.9";
 const CACHE = "vibegames-batting-practice-1.9-7";
 const FILES = [
@@ -29,17 +30,46 @@ const FILES = [
   `${BP}/glove-4-v1.9.js`,
 ];
 
+const PT = "plowtime-v1.0";
+const PT_CACHE = "vibegames-plowtime-1.0-1";
+const PT_FILES = [
+  "plowtime/",
+  "plowtime/index.html",
+  "plowtime/manifest.webmanifest",
+  "plowtime/icon-180.png",
+  "plowtime/icon-192.png",
+  "plowtime/icon-512.png",
+  `${PT}/`,
+  `${PT}/index.html`,
+  `${PT}/style-v1.0.css`,
+  `${PT}/three.min.js`,
+  `${PT}/map-v1.0.js`,
+  `${PT}/buildings-v1.0.js`,
+  `${PT}/land-v1.0.js`,
+  `${PT}/sfx-v1.0.js`,
+  `${PT}/engine-loop-v1.0.js`,
+  `${PT}/horn-v1.0.js`,
+  `${PT}/sled-loop-v1.0.js`,
+  `${PT}/gifts-v1.0.js`,
+  `${PT}/barks-v1.0.js`,
+  `${PT}/cheers-v1.0.js`,
+  `${PT}/bonks-v1.0.js`,
+  `${PT}/trees-v1.0.js`,
+  `${PT}/wrecks-v1.0.js`,
+  `${PT}/game-v1.0.js`,
+];
+
 self.addEventListener("install", (e) => {
   // "reload" fetches fresh copies from GitHub, not the phone's own short-term copies
-  const fresh = FILES.map((f) => new Request(f, { cache: "reload" }));
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
+  const fill = (name, files) => caches.open(name).then((c) => c.addAll(files.map((f) => new Request(f, { cache: "reload" }))));
+  e.waitUntil(Promise.all([fill(CACHE, FILES), fill(PT_CACHE, PT_FILES)]).then(() => self.skipWaiting()));
 });
 
 // Drop caches from older versions
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== PT_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -47,16 +77,18 @@ self.addEventListener("activate", (e) => {
 // Network first, so an update shows up as soon as the phone is online; the saved copy when it isn't.
 // "no-cache" makes the phone check with GitHub every time instead of reusing its own short-term
 // copy of a file, so a page and its stylesheet always come from the same update.
-// Only Batting Practice is kept; the other games just load from the network as usual.
+// Only Batting Practice and PlowTime are kept; the other games just load from the network as usual.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin || !url.pathname.includes("/batting-practice")) return;
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  const game = url.pathname.includes("/batting-practice") ? CACHE : url.pathname.includes("/plowtime") ? PT_CACHE : null;
+  if (!game) return;
   e.respondWith(
     fetch(e.request, { cache: "no-cache" })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(e.request, copy));
+          caches.open(game).then((c) => c.put(e.request, copy));
         }
         return res;
       })
