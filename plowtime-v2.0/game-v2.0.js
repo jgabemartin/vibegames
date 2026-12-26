@@ -548,7 +548,10 @@ const canvas = document.getElementById("scene");
 // pixel-art look to match SkyRaider.
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
 renderer.localClippingEnabled = true;   // lets the plow carve a channel through a drift
-let PIX = 3;   // screen pixels per game pixel
+let PIX = 3;   // screen pixels per pixel of the 3D view
+// screen (CSS) pixels per HUD pixel: the same as PIX, except on phones, where the labels are drawn on a finer grid
+// (about 3/4 the size, still a whole number of the phone's own pixels each) to leave more of the view clear
+let HPX = 3;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 16 / 9, 1, 1800);
 const canDepth = renderer.capabilities.isWebGL2 || renderer.extensions.has("WEBGL_depth_texture");
@@ -4235,9 +4238,9 @@ function updateHermit(dt, t) {
 const panel = document.getElementById("turn-panel");
 const panelOpts = document.getElementById("turn-options");
 let panelNode = -1, panelShown = false, panelRemaining = 0;
-function pxCss(c) {
-  c.style.width = c.width * PIX + "px";
-  c.style.height = c.height * PIX + "px";
+function pxCss(c, px = HPX) {
+  c.style.width = c.width * px + "px";
+  c.style.height = c.height * px + "px";
 }
 function signCanvas(o, idx, chosen, auto) {
   const name = cleanText(abbr(o.name));
@@ -4256,7 +4259,7 @@ function signCanvas(o, idx, chosen, auto) {
   pxArrow(g, 4, 7, o.turn, chosen ? "#1b1400" : "#ffffff");
   pxText(g, name, 19, sub ? 5 : 9, chosen ? "#1b1400" : "#ffffff", { shadow: chosen ? false : "#0b3d1d" });
   if (sub) pxText(g, sub, 19, 14, chosen ? "#5a4200" : "#bfe8c8", { shadow: false });
-  pxCss(c);
+  pxCss(c, PIX);   // full size to tap, even where the labels are smaller
   return c;
 }
 function panelShow(ahead) {
@@ -4408,7 +4411,7 @@ function drawPickButtons() {
     pxText(g, String(i + 1), 7, 7, on ? "#1b1400" : "#ffffff", { scale: 2, shadow: false });
     pxText(g, st.name, 26, 6, on ? "#1b1400" : "#ffffff", { shadow: on ? false : "#0b3d1d" });
     pxText(g, st.sub, 26, 15, on ? "#5a4200" : "#bfe8c8", { shadow: false });
-    pxCss(c);
+    pxCss(c, PIX);   // full size to tap
   });
 }
 function showPick(mode = "start") {
@@ -4480,10 +4483,11 @@ document.getElementById("top-buttons").addEventListener("click", (e) => {
 });
 
 // ============================================================ HUD and screens (pixel art, like SkyRaider)
-// The HUD canvas has the same low resolution as the 3D view: lw x lh game pixels, PIX screen pixels each.
+// The 3D view is drawn at vw x vh pixels, PIX screen pixels each. The HUD canvas is lw x lh pixels, HPX screen
+// pixels each: the same grid as the view, except finer on phones.
 const hud = document.getElementById("hud");
 const hg = hud.getContext("2d");
-let W = 0, Hh = 0, lw = 320, lh = 200, inset = { t: 0, r: 0, b: 0, l: 0 };
+let W = 0, Hh = 0, lw = 320, lh = 200, vw = 320, vh = 200, inset = { t: 0, r: 0, b: 0, l: 0 };
 function measureInsets() {
   const p = document.createElement("div");
   p.style.cssText = "position:fixed;top:0;left:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
@@ -4525,7 +4529,7 @@ function drawPads() {
     const g = c.getContext("2d");
     pxBox(g, 1, 1, 22, 22, on ? "rgba(242,181,28,0.75)" : "rgba(14,22,48,0.45)", "#cfd8ee", null);
     pxArrow(g, 7, 7, i === 0 ? -Math.PI / 2 : Math.PI / 2, "#ffffff");
-    pxCss(c);
+    pxCss(c, PIX);   // thumb-sized, like the HORN button
   });
 }
 
@@ -4533,22 +4537,27 @@ function resize() {
   W = innerWidth; Hh = innerHeight;
   // about 200-260 lines of pixels, at a whole number of screen pixels each, and at least 340 wide
   PIX = Math.max(2, Math.min(Math.round(Hh / 250), Math.floor(W / 340)));
-  lw = Math.ceil(W / PIX); lh = Math.ceil(Hh / PIX);
+  vw = Math.ceil(W / PIX); vh = Math.ceil(Hh / PIX);
+  // a phone (a touch screen no more than 500 across its short side): the HUD at about 0.72 of the view's pixels
+  const dpr = window.devicePixelRatio || 1;
+  HPX = isTouch && Math.min(W, Hh) <= 500 ? Math.min(PIX, Math.max(2, Math.round(PIX * dpr * 0.72)) / dpr) : PIX;
+  lw = Math.ceil(W / HPX); lh = Math.ceil(Hh / HPX);
   renderer.setPixelRatio(1);
-  renderer.setSize(lw, lh, false);
-  rt.setSize(lw, lh);
-  postMat.uniforms.uRes.value.set(lw, lh);
+  renderer.setSize(vw, vh, false);
+  rt.setSize(vw, vh);
+  postMat.uniforms.uRes.value.set(vw, vh);
   camera.aspect = W / Hh;
   camera.fov = W / Hh < 1.2 ? 72 : 60;
   camera.updateProjectionMatrix();
   hud.width = lw; hud.height = lh;
+  hud.style.width = lw * HPX + "px"; hud.style.height = lh * HPX + "px";
   hg.imageSmoothingEnabled = false;
-  lightUniforms.uScale.value = lh / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  lightUniforms.uScale.value = vh / (2 * Math.tan((camera.fov * Math.PI) / 360));
   measureInsets();
   drawPickButtons();
   drawButtons(); drawPads();
   // the turn signs sit just under the street-name sign and the "intersection ahead" line
-  panel.style.top = (4 + Math.ceil(inset.t / PIX) + 38) * PIX + "px";
+  panel.style.top = (4 + Math.ceil(inset.t / HPX) + 38) * HPX + "px";
   panelNode = -1;
   if (panelShown && truck.ahead) panelShow(truck.depart ? truck.depart.ahead : truck.ahead);
 }
@@ -4558,13 +4567,15 @@ addEventListener("orientationchange", () => setTimeout(resize, 200));
 const projV = new THREE.Vector3();
 const C_INK = "#1b1b26", C_PANEL = "rgba(14,22,48,0.82)", C_EDGE = "#cfd8ee", C_GOLD = "#f2d16b", C_ICE = "#9fe0ff";
 let blink = 0;
+let signName = "", signAge = 0;
+const SIGN_HOLD = 4;   // seconds the street sign stays up on phones before it fades (over one more second)
 function drawHud(dt) {
   const g = hg;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, lw, lh);
   if (state === "loading") return;
   blink += dt;
-  const L = 4 + Math.ceil(inset.l / PIX), R = lw - 4 - Math.ceil(inset.r / PIX), T0 = 4 + Math.ceil(inset.t / PIX), B = lh - 4 - Math.ceil(inset.b / PIX);
+  const L = 4 + Math.ceil(inset.l / HPX), R = lw - 4 - Math.ceil(inset.r / HPX), T0 = 4 + Math.ceil(inset.t / HPX), B = lh - 4 - Math.ceil(inset.b / HPX);
 
   if (state === "play" || state === "stall" || (state === "summary" && false)) {
     // score and combo
@@ -4597,9 +4608,11 @@ function drawHud(dt) {
     if (!bigRig && combo > rigFrom) pxText(g, `${BIG_RIG_AT - combo + rigFrom} MORE FOR BIG RIG`, L, T0 + 45, C_ICE);
     else if (bigRig) pxText(g, rigRoadT > 0 ? `BIG RIG ENDS IN ${Math.max(1, Math.ceil(RIG_ROAD_TIME - rigRoadT))}` : "BIG RIG", L, T0 + 45, rigRoadT > 0 ? C_GOLD : C_ICE);
 
-    // street name sign, top center
+    // street name sign, top center. On phones it shows when the street changes, then fades out after a few seconds
     const e = truck.free ? { name: "Off Road", ref: "" } : edges[truck.ei];
     const name = waiting() ? STARTS[startAt].name : truck.free ? e.name : abbr(e.name);
+    if (name !== signName) { signName = name; signAge = 0; } else signAge += dt;   // game time, so it waits while paused
+    g.globalAlpha = HPX < PIX && !waiting() ? clamp(1 - (signAge - SIGN_HOLD), 0, 1) : 1;
     const big = textWidth(name, 2) + 16 < lw * 0.44;
     const ns = big ? 2 : 1;
     const refW = e.ref ? textWidth(e.ref) + 8 : 0;
@@ -4611,6 +4624,7 @@ function drawHud(dt) {
       pxBox(g, rx, T0 + 6, refW, 11, "#ffffff", "#1b1b26");
       pxText(g, e.ref, rx + 4, T0 + 8, "#1b1b26", { shadow: false });
     }
+    g.globalAlpha = 1;
     if (waiting()) {
       // just below the two signs
       const py = Math.round(lh * 0.3) + 31;
@@ -4625,7 +4639,7 @@ function drawHud(dt) {
 
     // minimap
     const mr = Math.round(Math.min(lh * 0.17, 40));
-    drawMinimap(g, R - mr - 1, B - mr - (isTouch ? Math.ceil(80 / PIX) : 0), mr);
+    drawMinimap(g, R - mr - 1, B - mr - (isTouch ? Math.ceil(80 / HPX) : 0), mr);
 
     // off the road: a red notice that stays up until you're back on it
     if (offRoad && state === "play") {
@@ -5888,7 +5902,7 @@ function drawHornButton() {
   pxBox(g, 1, 1, c.width - 2, c.height - 2, ready ? "#c0443a" : "#5a3a40", "#ffffff", "#1b1b26");
   g.fillStyle = ready ? "#e0705a" : "#6a4a50"; g.fillRect(3, 3, c.width - 6, 2);
   pxText(g, "HORN", c.width / 2, 7, ready ? "#ffffff" : "#b8a0a6", { scale: 2, align: "center", shadow: ready ? "#7c2a20" : false });
-  pxCss(c);
+  pxCss(c, PIX);   // thumb-sized, even where the labels are smaller
 }
 hornBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); blowHorn(); });
 hornBtn.addEventListener("click", (e) => e.preventDefault());

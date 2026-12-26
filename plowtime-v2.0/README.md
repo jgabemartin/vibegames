@@ -55,7 +55,7 @@ Hold the phone sideways. The game asks you to turn it if it's upright.
 - Steering is heavy, like a real truck. Holding left or right turns the nose a little at a time, up to about 22 degrees, and that angle carries the truck across the road. The faster you're going, the quicker you cross, and it takes a moment to straighten out again, so line up early. Crossing a side street takes about 2 to 3 seconds.
 - The truck also swings round corners at intersections more slowly.
 - The roads are covered in packed snow with fresh drifted patches, and the V-plow splits it, throwing a big spray of snow off both sides.
-- The street you're on is shown on the green sign at the top of the screen. The minimap at the bottom right turns with the truck, with N, E, S and W around its rim. It shows the roads around you, your road in yellow, where you've plowed in orange and home as a red dot (in Hilton and Kirkland, the red dot is where you started).
+- The street you're on is shown on the green sign at the top of the screen. On phones the labels are drawn smaller, to leave more of the road and scenery in view (the turn signs and the HORN and steering buttons stay full size, so they're easy to tap), and the street sign shows when you turn onto a new street, then fades away after a few seconds. The minimap at the bottom right turns with the truck, with N, E, S and W around its rim. It shows the roads around you, your road in yellow, where you've plowed in orange and home as a red dot (in Hilton and Kirkland, the red dot is where you started).
 
 ### Intersections
 
@@ -207,6 +207,7 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 
 - Pick a state, then where to start. New York has Hamlin and Hilton, and Washington has Kirkland.
 - Hilton: every road within 5 miles of West Avenue, about 15,800 real buildings from Monroe County, and the farms and woods around the village. Shifts start on West Avenue, heading east into the village.
+- On phones, smaller labels and a street sign that fades after a few seconds, for more room to see the road.
 - Santa's shipping HQ in every town: Hamlin's, plus new ones in Hilton and Kirkland, each down its own North Pole Lane.
 - Street signs show both routes where two share a road (NY 18/NY 259), and keep a compass word that is a street's whole name (WEST AVE, not W AVE).
 - Kirkland: every road within 5 miles of Lake Park, about 126,000 real buildings, the frozen lakes and creeks, and real hills from the USGS 3D Elevation Program. The truck tips with the slope.

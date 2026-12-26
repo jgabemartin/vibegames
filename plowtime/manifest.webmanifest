@@ -1,7 +1,7 @@
 {
   "name": "PlowTime",
   "short_name": "PlowTime",
-  "description": "Drive a snow plow around the real back roads of Hamlin, NY, plowing into snowmen, drifts, mailboxes and presents.",
+  "description": "Drive a snow plow on the real roads of Hamlin, NY, Hilton, NY or the hills of Kirkland, WA, plowing into snowmen, drifts, mailboxes and presents.",
   "start_url": "./",
   "scope": "../",
   "display": "fullscreen",
