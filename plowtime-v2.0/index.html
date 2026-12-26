@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>PlowTime v2.0</title>
+<!-- Home-screen app on phones: the manifest, icon and offline cache live at fixed addresses
+     (../plowtime/ and ../sw.js) so an installed app keeps working after a version bump -->
+<meta name="theme-color" content="#0e1630">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PlowTime">
+<link rel="manifest" href="../plowtime/manifest.webmanifest">
+<link rel="apple-touch-icon" href="../plowtime/icon-180.png">
+<script>
+  // Phones and tablets get the touch controls; phones also get the "turn sideways" notice.
+  // ?touch and ?phone force them, for testing on a computer
+  (() => {
+    const q = location.search, root = document.documentElement.classList;
+    const coarse = matchMedia("(pointer: coarse)").matches;
+    const phone = /[?&]phone\b/.test(q) || (coarse && Math.min(screen.width, screen.height) < 500);
+    if (phone || coarse || /[?&]touch\b/.test(q)) root.add("touch");
+    if (phone) root.add("phone");
+  })();
+</script>
+<link rel="stylesheet" href="style-v2.0.css">
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="steer-pads" aria-hidden="true"><div class="pad left">&#9664;</div><div class="pad right">&#9654;</div></div>
+  <div id="top-buttons">
+    <button type="button" data-act="pause" aria-label="Pause">Pause</button>
+    <button type="button" data-act="sound" aria-label="Sound on or off">Sound on</button>
+  </div>
+  <button type="button" id="horn-btn" class="off" aria-label="Horn">Horn</button>
+  <div id="turn-panel" hidden>
+    <div id="turn-options"></div>
+  </div>
+
+  <!-- The title, summary and pause screens are drawn on the HUD canvas in the pixel font, like SkyRaider.
+       These layers only catch the tap that starts or resumes a shift; the text here is for screen readers. -->
+  <div id="title" class="screen">
+    <h1 class="sr-only">PlowTime <small>v2.0</small></h1>
+    <p class="sr-only">Plow the snowy roads of real towns: Hamlin, NY, Hilton, NY or Kirkland, WA. Tap or press Space to see the secrets to find, then again to pick where to start your shift. Map data &copy; OpenStreetMap contributors. Building data from Monroe County, NY GIS and King County, WA GIS. Fields and forests from the USDA NASS Cropland Data Layer.</p>
+  </div>
+  <div id="pick" class="screen" hidden><p class="sr-only">Choose a state, then where to start your shift.</p><div id="pick-options"></div></div>
+  <div id="summary" class="screen" hidden><p class="sr-only">Shift over. Tap or press Space to start a new shift.</p></div>
+  <div id="paused" class="screen" hidden><p class="sr-only">Paused. Tap or press P to keep plowing.</p></div>
+  <div id="loading" class="screen"><div class="loading-text">LOADING GAME...</div></div>
+
+  <!-- Shown only on a phone held upright. Its rule lives here with the text, so a phone holding an
+       older copy of the stylesheet can't show it at the wrong time -->
+  <style>
+    #rotate { display: none; }
+    @media (orientation: portrait) {
+      html.phone #rotate {
+        display: flex; position: fixed; inset: 0; z-index: 50; align-items: center; justify-content: center;
+        box-sizing: border-box; padding: 24px; text-align: center; font: bold 1.2rem monospace; letter-spacing: 0.08em; background: #0e1630; color: #f2d16b;
+      }
+    }
+  </style>
+  <div id="rotate">TURN YOUR PHONE SIDEWAYS TO PLOW</div>
+
+  <script src="three.min.js"></script>
+  <script src="places-v2.0.js"></script>
+  <script>
+    // Load the chosen place's data, the sounds, then the game, one after another. A place with hills
+    // has its terrain gzipped inside terrain.js: it is unpacked here, before the game starts
+    (() => {
+      const P = PLOW_PLACES.place;
+      const files = [...P.files.map((f) => `places/${P.id}/${f}.js`),
+        "engine-loop-v2.0.js", "horn-v2.0.js", "sled-loop-v2.0.js", "gifts-v2.0.js", "barks-v2.0.js", "cheers-v2.0.js",
+        "bonks-v2.0.js", "trees-v2.0.js", "wrecks-v2.0.js", "rig-music-v2.0.js", "santa-v2.0.js", "sfx-v2.0.js"];
+      const load = (src) => new Promise((ok, fail) => {
+        const s = document.createElement("script");
+        s.src = src; s.onload = ok; s.onerror = () => fail(new Error("could not load " + src));
+        document.body.append(s);
+      });
+      async function unpackTerrain() {
+        const T = window.PLOW_TERRAIN;
+        if (!T || !T.gz) return;
+        const bin = atob(T.gz), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const raw = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        const d = new Int16Array(raw), h = new Float32Array(T.w * T.h);
+        // decimeters, each one stored as the change from the point before it along the row
+        for (let r = 0; r < T.h; r++) { let v = 0; for (let c = 0; c < T.w; c++) { const i = r * T.w + c; v += d[i]; h[i] = v / 10; } }
+        T.z = h; delete T.gz;   // meters, row by row from the south, each row west to east
+      }
+      // a town that won't load (offline before its files were saved, say) isn't remembered, so the next launch
+      // opens the first town instead of failing again. A tap goes there now, or tries again if it's the first town
+      function failed(why) {
+        const home = PLOW_PLACES.places[0], text = document.querySelector(".loading-text");
+        try { if (localStorage.getItem("plowtime-place") === P.id) localStorage.removeItem("plowtime-place"); } catch (e) { /* private mode */ }
+        text.textContent = "COULD NOT LOAD " + P.town.toUpperCase() + ": " + why;
+        const more = document.createElement("div");
+        more.className = "loading-text";
+        more.textContent = P.id === home.id ? "TAP TO TRY AGAIN" : "TAP TO PLAY " + home.town.toUpperCase();
+        text.after(more);
+        const go = () => {
+          const q = location.search.replace(/^\?/, "").split("&").filter((s) => s && !/^place=/.test(s));
+          location.search = "?" + ["place=" + home.id, ...q].join("&");
+        };
+        document.getElementById("loading").addEventListener("pointerdown", go);
+        addEventListener("keydown", go);
+      }
+      (async () => {
+        for (const f of files) await load(f);
+        await unpackTerrain();
+        await load("game-v2.0.js");
+        // the game starts itself just after it loads: if it didn't get going, a data file was broken
+        setTimeout(() => { if (!window.PLOWTIME) failed("the game didn't start"); }, 200);
+      })().catch((e) => failed(e.message));
+    })();
+  </script>
+  <script>
+    // Offline play for the home-screen app. Service workers need https (or a local test server),
+    // so this is skipped when the page is opened straight from disk
+    const secure = location.protocol === "https:" || location.hostname === "localhost";
+    if ("serviceWorker" in navigator && secure) navigator.serviceWorker.register("../sw.js", { scope: "../" });
+  </script>
+</body>
+</html>

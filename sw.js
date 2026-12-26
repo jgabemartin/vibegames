@@ -30,8 +30,9 @@ const FILES = [
   `${BP}/glove-4-v1.9.js`,
 ];
 
-const PT = "plowtime-v1.0";
-const PT_CACHE = "vibegames-plowtime-1.0-1";
+const PT = "plowtime-v2.0";
+const PT_CACHE = "vibegames-plowtime-2.0-1";
+// Hamlin's data is saved ahead of time; another town's (Kirkland's is big) is saved the first time it's played
 const PT_FILES = [
   "plowtime/",
   "plowtime/index.html",
@@ -41,24 +42,25 @@ const PT_FILES = [
   "plowtime/icon-512.png",
   `${PT}/`,
   `${PT}/index.html`,
-  `${PT}/style-v1.0.css`,
+  `${PT}/style-v2.0.css`,
   `${PT}/three.min.js`,
-  `${PT}/map-v1.0.js`,
-  `${PT}/buildings-v1.0.js`,
-  `${PT}/land-v1.0.js`,
-  `${PT}/sfx-v1.0.js`,
-  `${PT}/engine-loop-v1.0.js`,
-  `${PT}/horn-v1.0.js`,
-  `${PT}/sled-loop-v1.0.js`,
-  `${PT}/gifts-v1.0.js`,
-  `${PT}/barks-v1.0.js`,
-  `${PT}/cheers-v1.0.js`,
-  `${PT}/bonks-v1.0.js`,
-  `${PT}/trees-v1.0.js`,
-  `${PT}/wrecks-v1.0.js`,
-  `${PT}/rig-music-v1.0.js`,
-  `${PT}/santa-v1.0.js`,
-  `${PT}/game-v1.0.js`,
+  `${PT}/places-v2.0.js`,
+  `${PT}/places/hamlin/map.js`,
+  `${PT}/places/hamlin/buildings.js`,
+  `${PT}/places/hamlin/land.js`,
+  `${PT}/sfx-v2.0.js`,
+  `${PT}/engine-loop-v2.0.js`,
+  `${PT}/horn-v2.0.js`,
+  `${PT}/sled-loop-v2.0.js`,
+  `${PT}/gifts-v2.0.js`,
+  `${PT}/barks-v2.0.js`,
+  `${PT}/cheers-v2.0.js`,
+  `${PT}/bonks-v2.0.js`,
+  `${PT}/trees-v2.0.js`,
+  `${PT}/wrecks-v2.0.js`,
+  `${PT}/rig-music-v2.0.js`,
+  `${PT}/santa-v2.0.js`,
+  `${PT}/game-v2.0.js`,
 ];
 
 self.addEventListener("install", (e) => {

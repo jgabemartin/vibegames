@@ -1,0 +1,13 @@
+{
+  "id": "hilton",
+  "about": "58 West Avenue, Hilton NY: the address point in OpenStreetMap",
+  "origin": [43.2882786, -77.7947191],
+  "radius": 8047,
+  "connect_road": "West Avenue",
+  "home": false,
+  "address_points": "node",
+  "lake_relation": 1206310,
+  "water": true,
+  "cdl_year": 2025,
+  "county": "monroe"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "hamlin",
+  "about": "575 Martin Road, Hamlin NY: the address point in OpenStreetMap",
+  "origin": [43.3299416, -77.8760255],
+  "radius": 8047,
+  "connect_road": "Martin Road",
+  "home": true,
+  "address_points": "node",
+  "lake_relation": 1206310,
+  "cdl_year": 2025,
+  "county": "monroe"
+}
