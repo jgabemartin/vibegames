@@ -4556,8 +4556,12 @@ function resize() {
   measureInsets();
   drawPickButtons();
   drawButtons(); drawPads();
-  // the turn signs sit just under the street-name sign and the "intersection ahead" line
-  panel.style.top = (4 + Math.ceil(inset.t / HPX) + 38) * HPX + "px";
+  // the turn signs sit just under the street-name sign and the "intersection ahead" line.
+  // On phones everything hugs the top edge: the signs take the street sign's place, and Pause / Sound go in the corner
+  const tb = document.getElementById("top-buttons").style;
+  tb.top = phone() ? 2 * HPX + inset.t + "px" : "";
+  tb.right = phone() ? 2 * HPX + inset.r + "px" : "";
+  panel.style.top = (HUD_M() + Math.ceil(inset.t / HPX) + (phone() ? 11 : 38)) * HPX + "px";
   panelNode = -1;
   if (panelShown && truck.ahead) panelShow(truck.depart ? truck.depart.ahead : truck.ahead);
 }
@@ -4567,6 +4571,8 @@ addEventListener("orientationchange", () => setTimeout(resize, 200));
 const projV = new THREE.Vector3();
 const C_INK = "#1b1b26", C_PANEL = "rgba(14,22,48,0.82)", C_EDGE = "#cfd8ee", C_GOLD = "#f2d16b", C_ICE = "#9fe0ff";
 let blink = 0;
+const phone = () => HPX < PIX;           // the small-label phone layout
+const HUD_M = () => (phone() ? 2 : 4);   // margin from the screen edge, in HUD pixels
 let signName = "", signAge = 0;
 const SIGN_HOLD = 4;   // seconds the street sign stays up on phones before it fades (over one more second)
 function drawHud(dt) {
@@ -4575,25 +4581,34 @@ function drawHud(dt) {
   g.clearRect(0, 0, lw, lh);
   if (state === "loading") return;
   blink += dt;
-  const L = 4 + Math.ceil(inset.l / HPX), R = lw - 4 - Math.ceil(inset.r / HPX), T0 = 4 + Math.ceil(inset.t / HPX), B = lh - 4 - Math.ceil(inset.b / HPX);
+  const M = HUD_M(), ph = phone();
+  const L = M + Math.ceil(inset.l / HPX), R = lw - M - Math.ceil(inset.r / HPX), T0 = M + Math.ceil(inset.t / HPX), B = lh - M - Math.ceil(inset.b / HPX);
 
   if (state === "play" || state === "stall" || (state === "summary" && false)) {
     // score and combo
-    const sw = Math.max(66, textWidth(score.toLocaleString(), 2) + 10);
-    pxBox(g, L, T0, sw, 28, C_PANEL, C_EDGE, C_INK);
-    pxText(g, "SCORE", L + 5, T0 + 4, "#9fb4e0", { shadow: false });
-    pxText(g, score.toLocaleString(), L + 5, T0 + 13, "#ffffff", { scale: 2 });
+    // on phones the score is one short line, and the lines under it move up
+    const sw = ph ? textWidth("SCORE ") + Math.max(textWidth("0000"), textWidth(score.toLocaleString())) + 10 : Math.max(66, textWidth(score.toLocaleString(), 2) + 10);
+    const lineY = ph ? T0 + 16 : T0 + 32;
+    if (ph) {
+      pxBox(g, L, T0, sw, 13, C_PANEL, C_EDGE, C_INK);
+      pxText(g, "SCORE", L + 5, T0 + 3, "#9fb4e0", { shadow: false });
+      pxText(g, score.toLocaleString(), L + 5 + textWidth("SCORE "), T0 + 3, "#ffffff", { shadow: false });
+    } else {
+      pxBox(g, L, T0, sw, 28, C_PANEL, C_EDGE, C_INK);
+      pxText(g, "SCORE", L + 5, T0 + 4, "#9fb4e0", { shadow: false });
+      pxText(g, score.toLocaleString(), L + 5, T0 + 13, "#ffffff", { scale: 2 });
+    }
     const mult = comboMult();
     if (combo > 0) {
-      pxText(g, `${combo} IN A ROW${mult > 1 ? ` X${mult}` : ""}`, L, T0 + 32, mult > 1 ? C_GOLD : "#dfe7ff");
+      pxText(g, `${combo} IN A ROW${mult > 1 ? ` X${mult}` : ""}`, L, lineY, mult > 1 ? C_GOLD : "#dfe7ff");
       g.fillStyle = C_GOLD;
-      g.fillRect(L, T0 + 41, Math.round((sw * comboTimer) / 6), 1);
+      g.fillRect(L, lineY + 9, Math.round((sw * comboTimer) / 6), 1);
     } else {
-      pxText(g, `FRESH ROAD ${(freshMeters / 1609.34).toFixed(2)} MI`, L, T0 + 32, "#b8c6e6");
+      pxText(g, `FRESH ROAD ${(freshMeters / 1609.34).toFixed(2)} MI`, L, lineY, "#b8c6e6");
     }
 
     // fuel gauge, under the buttons on the right
-    const fw = 92, fx = R - fw, fy = T0 + 17;
+    const fw = 92, fx = R - fw, fy = T0 + (ph ? 14 : 17);
     pxBox(g, fx, fy, fw, 14, C_PANEL, C_EDGE, C_INK);
     pxText(g, "FUEL", fx + 4, fy + 4, "#ffffff", { shadow: false });
     const bx = fx + 31, bw = fw - 36;
@@ -4605,14 +4620,14 @@ function drawHud(dt) {
     g.fillRect(bx, fy + 4, Math.round((bw * fuel) / 100), 1);
 
     // how close the big rig is
-    if (!bigRig && combo > rigFrom) pxText(g, `${BIG_RIG_AT - combo + rigFrom} MORE FOR BIG RIG`, L, T0 + 45, C_ICE);
-    else if (bigRig) pxText(g, rigRoadT > 0 ? `BIG RIG ENDS IN ${Math.max(1, Math.ceil(RIG_ROAD_TIME - rigRoadT))}` : "BIG RIG", L, T0 + 45, rigRoadT > 0 ? C_GOLD : C_ICE);
+    if (!bigRig && combo > rigFrom) pxText(g, `${BIG_RIG_AT - combo + rigFrom} MORE FOR BIG RIG`, L, lineY + 13, C_ICE);
+    else if (bigRig) pxText(g, rigRoadT > 0 ? `BIG RIG ENDS IN ${Math.max(1, Math.ceil(RIG_ROAD_TIME - rigRoadT))}` : "BIG RIG", L, lineY + 13, rigRoadT > 0 ? C_GOLD : C_ICE);
 
     // street name sign, top center. On phones it shows when the street changes, then fades out after a few seconds
     const e = truck.free ? { name: "Off Road", ref: "" } : edges[truck.ei];
     const name = waiting() ? STARTS[startAt].name : truck.free ? e.name : abbr(e.name);
     if (name !== signName) { signName = name; signAge = 0; } else signAge += dt;   // game time, so it waits while paused
-    g.globalAlpha = HPX < PIX && !waiting() ? clamp(1 - (signAge - SIGN_HOLD), 0, 1) : 1;
+    g.globalAlpha = ph && panelShown ? 0 : ph && !waiting() ? clamp(1 - (signAge - SIGN_HOLD), 0, 1) : 1;
     const big = textWidth(name, 2) + 16 < lw * 0.44;
     const ns = big ? 2 : 1;
     const refW = e.ref ? textWidth(e.ref) + 8 : 0;
@@ -4627,14 +4642,15 @@ function drawHud(dt) {
     g.globalAlpha = 1;
     if (waiting()) {
       // just below the two signs
-      const py = Math.round(lh * 0.3) + 31;
+      const py = ph ? T0 + 53 : Math.round(lh * 0.3) + 31;
+      if (ph) pxText(g, name, lw / 2, T0 + 1, "#ffffff", { align: "center" });   // the street sign's place holds the turn signs
       pxBox(g, lw / 2 - 98, py, 196, 32, C_PANEL, C_EDGE, C_INK);
       const only = truck.depart.ahead.list.length === 1;
       pxText(g, only ? "READY TO ROLL?" : "LEFT OR RIGHT?", lw / 2, py + 4, C_GOLD, { align: "center", scale: 2, shadow: "#7a4a00" });
       pxText(g, only ? (isTouch ? "TAP TO BEGIN YOUR SHIFT" : "PRESS 1 TO BEGIN YOUR SHIFT") : "CHOOSE A WAY TO BEGIN YOUR SHIFT", lw / 2, py + 21, "#ffffff", { align: "center" });
     } else if (panelShown) {
       const ft = Math.max(0, Math.round((panelRemaining * 3.28084) / 10) * 10);
-      pxText(g, `INTERSECTION AHEAD - ${ft} FT`, lw / 2, T0 + 26, C_GOLD, { align: "center" });
+      pxText(g, `INTERSECTION AHEAD - ${ft} FT`, lw / 2, ph ? T0 + 1 : T0 + 26, C_GOLD, { align: "center" });
     }
 
     // minimap
@@ -4661,7 +4677,7 @@ function drawHud(dt) {
   if (banner && banner.t > 0 && state !== "summary" && state !== "title") {
     banner.t -= dt;
     const bw = textWidth(banner.text) + 14;
-    const by = Math.round(panelShown ? lh * 0.64 : lh * 0.34);
+    const by = Math.round(phone() && state === "play" ? T0 + (panelShown ? 58 : 30) : panelShown ? lh * 0.64 : lh * 0.34);
     pxBox(g, lw / 2 - bw / 2, by - 7, bw, 15, C_PANEL, C_EDGE, C_INK);
     pxText(g, banner.text, lw / 2, by - 3, "#ffffff", { align: "center" });
   }
