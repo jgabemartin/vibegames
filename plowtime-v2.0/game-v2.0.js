@@ -1,6 +1,6 @@
 // PlowTime v2.0: drive a snow plow around the real roads within 5 miles of a real place (Hamlin NY,
-// Kirkland WA: see places-v2.0.js), plowing into snowmen, drifts, mailboxes and presents while the fuel lasts.
-// Map data (c) OpenStreetMap contributors (see places/*/map.js). Buildings from Monroe County, NY and King County, WA GIS.
+// Hilton NY, Kirkland WA, North Albany OR: see places-v2.0.js), plowing into snowmen, drifts, mailboxes and presents while the fuel lasts.
+// Map data (c) OpenStreetMap contributors (see places/*/map.js). Buildings from Monroe County, NY and King County, WA GIS, and OpenStreetMap.
 // Fields and forests from the USDA NASS Cropland Data Layer (see places/*/land.js). Hills from the USGS 3D Elevation
 // Program (places/*/terrain.js). 3D by three.js (three.min.js, r149).
 (() => {
@@ -2250,7 +2250,7 @@ function pushTo(map, x, y, v) {
   a.push(v);
 }
 // the highway yard and the beach have buildings of their own
-for (const q of blds) if (!q.gone && q.h !== hwyHouse && !clearings.some((c) => Math.hypot(c[0] - q.x, c[1] - q.y) < c[2] + 4)) pushTo(chunkHouses, q.x, q.y, q);
+for (const q of blds) if (!q.gone && (hwyHouse < 0 || q.h !== hwyHouse) && !clearings.some((c) => Math.hypot(c[0] - q.x, c[1] - q.y) < c[2] + 4)) pushTo(chunkHouses, q.x, q.y, q);
 for (const p of M.pois) pushTo(chunkPois, p[1], p[2], p);
 for (const p of portSite) pushTo(chunkPort, p[1], p[2], p);
 for (const e of edges) {
@@ -4470,9 +4470,19 @@ function pickList() {
   if (PLACES.states.length > 1) list.push({ name: "Other states", sub: "BACK TO THE MAP OF STATES", back: true, on: false });
   return list;
 }
+// the picker card and its buttons: the buttons stay full size to tap where they fit, and shrink a little
+// on a short phone screen so a long list still fits under the heading; the card grows to hold them
+const PICK_HEAD = 36, PICK_GAP = 6;   // heading, in HUD pixels; gap between buttons, in CSS pixels
+function pickLayout(list) {
+  const n = list.length, w = Math.max(...list.map((s) => Math.max(textWidth(s.name), textWidth(s.sub)))) + 34;   // a button's width
+  const room = Hh - 8 * HPX - PICK_HEAD * HPX - 8;
+  const bp = Math.max(1, Math.min(PIX, (room - (n - 1) * PICK_GAP) / (n * 27)));
+  const h = Math.min(lh - 8, Math.ceil(PICK_HEAD + (n * 27 * bp + (n - 1) * PICK_GAP + 8) / HPX));
+  return { bp, w, h, cardW: Math.min(lw - 8, Math.max(250, Math.ceil((w * bp) / HPX) + 12)), top: Math.round((lh - h) / 2) * HPX + PICK_HEAD * HPX };
+}
 function drawPickButtons() {
-  const box = document.getElementById("pick-options"), list = pickList();
-  const w = Math.max(...list.map((s) => Math.max(textWidth(s.name), textWidth(s.sub)))) + 34;
+  const box = document.getElementById("pick-options"), list = pickList(), L = pickLayout(list), w = L.w;
+  box.style.top = L.top + "px";
   while (box.children.length > list.length) box.lastChild.remove();
   while (box.children.length < list.length) {
     const btn = document.createElement("button");
@@ -4492,7 +4502,7 @@ function drawPickButtons() {
     pxText(g, String(i + 1), 7, 7, on ? "#1b1400" : "#ffffff", { scale: 2, shadow: false });
     pxText(g, st.name, 26, 6, on ? "#1b1400" : "#ffffff", { shadow: on ? false : "#0b3d1d" });
     pxText(g, st.sub, 26, 15, on ? "#5a4200" : "#bfe8c8", { shadow: false });
-    pxCss(c, PIX);   // full size to tap
+    pxCss(c, L.bp);   // full size to tap, where there's room
   });
 }
 function showPick(mode = "start") {
@@ -4780,8 +4790,8 @@ function drawHud(dt) {
 
   if (state === "title") (titlePage ? drawSecrets : drawTitle)(g);
   else if (state === "pick") {
-    const n = pickList().length, st = PLACES.states.find((s) => s.id === pickState);
-    const [, y] = card(g, Math.min(lw - 8, 250), Math.min(lh - 8, 48 + n * 33));
+    const list = pickList(), n = list.length, st = PLACES.states.find((s) => s.id === pickState), L = pickLayout(list);
+    const [, y] = card(g, L.cardW, L.h);
     pxText(g, pickMode === "state" ? "WHICH STATE?" : "WHERE TO START?", lw / 2, y + 8, C_GOLD, { scale: 2, align: "center", shadow: "#7a4a00" });
     const how = isTouch ? "TAP ONE" : `PRESS ${n > 2 ? "1 TO " + n : "1 OR 2"}, OR CLICK ONE`;
     pxText(g, pickMode === "state" ? how : `${st ? st.name : ""}: ${how}`, lw / 2, y + 27, "#ffffff", { align: "center" });

@@ -7,6 +7,7 @@ window.PLOW_PLACES = (() => {
   const states = [
     { id: "NY", name: "New York" },
     { id: "WA", name: "Washington" },
+    { id: "OR", name: "Oregon" },
   ];
   const places = [
     {
@@ -47,6 +48,18 @@ window.PLOW_PLACES = (() => {
       // on the named road, at the point nearest x, y (meters from the map's origin), facing heading (radians clockwise from north: 0 = north, Math.PI / 2 = east)
       starts: [
         { name: "Lake Park", sub: "72ND AVE NE, HEADING NORTH", road: "72nd Avenue Northeast", x: 0, y: 0, heading: 0 },
+      ],
+    },
+    {
+      id: "northalbany", state: "OR", town: "North Albany",
+      files: ["map", "buildings", "land", "terrain"],
+      tagline: "SNOWY RIVER HILLS OF NORTH ALBANY, OR",
+      credit: "Building data from OpenStreetMap.",
+      ranks: ["North Albany Hill Climber", "Legend of North Albany Rd"],
+      // Santa's HQ: in a field on the north bank of the Willamette River, down a lane off US 20
+      santa: { at: [-880, -1440], turn: 260, road: [-885, -1266.2] },
+      starts: [
+        { name: "North Albany", sub: "NW NORTH ALBANY RD, HEADING NORTH", road: "Northwest North Albany Road", x: 0, y: 0, heading: 0 },
       ],
     },
   ];

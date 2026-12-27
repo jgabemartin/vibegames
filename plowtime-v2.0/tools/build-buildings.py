@@ -8,6 +8,8 @@ Downloads into <cache-dir> (skipped for files already there), by the place's "co
     property type, building style, outside wall material, stories, living area, year built and fireplaces.
   - king: building outlines from OpenStreetMap, and each parcel's present use (single family, duplex,
     retail store...) from King County, WA's public map server.
+  - osm: building outlines from OpenStreetMap only, each one's use read from its own building tag (no county
+    data at all), as in North Albany, OR.
   Never ask a county for the owner, address or value fields: the game doesn't need them.
   - and business names from OpenStreetMap (ODbL).
 Only the simplified shapes and a style for each building go into the output, matched to the houses in
@@ -45,6 +47,11 @@ CLASS_SIGN = {421: ("food", "RESTAURANT"), 422: ("food", "DINER"), 425: ("food",
               472: ("office", "KENNEL & VET"), 486: ("gas", "MINI MART"), 534: ("office", "SOCIAL CLUB"), 541: ("fun", "BOWLING"),
               552: ("fun", "GOLF CLUB"), 570: ("fun", "MARINA"), 651: ("storage", "HIGHWAY GARAGE"), 710: ("storage", "MANUFACTURING"),
               170: ("shop", "NURSERY")}
+# OpenStreetMap building tags, as the same property classes (osm places)
+OSM_CLASS = {"apartments": 411, "dormitory": 411, "retail": 450, "commercial": 450, "supermarket": 450, "office": 464,
+             "industrial": 710, "warehouse": 440, "church": 620, "chapel": 620, "school": 612, "fire_station": 662,
+             "public": 652, "civic": 652, "government": 652, "hotel": 415, "hospital": 642, "barn": 100, "farm_auxiliary": 100,
+             "stable": 100, "greenhouse": 170, "semidetached_house": 220, "mobile_home": 270, "static_caravan": 270}
 CLASS_KIND = {612: "school", 614: "school", 611: "library", 652: "plain", 662: "fire", 620: "church", 411: "apartment"}
 
 
@@ -94,7 +101,7 @@ def osm_outlines(obb):
                 t = e.get("tags", {})
                 kind = t.get("building", "yes")
                 out.append({"attributes": {"COMMERCIAL": 1 if kind in ("commercial", "retail", "office", "industrial", "warehouse") else 0,
-                                           "osm": e["id"], "levels": t.get("building:levels")},
+                                           "osm": e["id"], "levels": t.get("building:levels"), "btype": kind},
                             "geometry": {"rings": [[[p["lon"], p["lat"]] for p in g]]}})
             print("outlines", a, b, len(els))
     seen, uniq = set(), []
@@ -199,6 +206,16 @@ def main():
         parcels = cached(cache, "parcels", lambda: county("Property/KingCo_PropertyInfo/MapServer/2", KING_FIELDS, bb, KING, 1000))
         for f in parcels:   # in the terms the rest of this was written for
             f["attributes"]["PROPERTYCLASS"] = king_class(f["attributes"])
+    elif place.get("county") == "osm":
+        outlines = cached(cache, "buildings", lambda: osm_outlines(obb))
+        parcels = []   # no county data: each outline is its own lot, its use from its building tag
+        for f in outlines:
+            a = f["attributes"]
+            try:
+                lv = float(a.get("levels") or 0)
+            except ValueError:
+                lv = 0
+            parcels.append({"attributes": {"PROPERTYCLASS": OSM_CLASS.get(a.get("btype"), 0), "NUMBEROFSTORIES": lv}, "geometry": f["geometry"]})
     else:
         outlines = cached(cache, "buildings", lambda: county("BaseLayers/Base_Layers/MapServer/5", "COMMERCIAL", bb))
         parcels = cached(cache, "parcels", lambda: county("Base_Map/Monroe_Basemap_911/MapServer/4", FIELDS, bb))
@@ -361,6 +378,12 @@ def main():
                     B[k]["gone"] = True
 
     # ---- what is each building? ----
+    osm = place.get("county") == "osm"
+
+    def town(b):
+        """Built up around it: addressed houses, or a crowd of buildings (whole streets have no address points)."""
+        ks = [k for k in near(b["x"], b["y"], 80) if B[k] is not b and B[k]["A"] > 38 and math.hypot(B[k]["x"] - b["x"], B[k]["y"] - b["y"]) < 80]
+        return sum(B[k]["house"] >= 0 for k in ks) >= 3 or len(ks) >= 6
     for pi, ids in by_parcel.items():
         if not ids:
             continue
@@ -388,6 +411,8 @@ def main():
                     b["kind"] = "plain" if A > 40 else "shed"
             elif b["house"] >= 0:
                 b["kind"] = "apartment" if cl in (411,) or A > 520 and not farm and not at.get("BUILDINGSTYLE") else "house"
+            elif osm and not cl and not b["com"] and 60 <= A < 420 and town(b):
+                b["kind"] = "house"   # OpenStreetMap misses many addresses in town: a house-sized building among houses is one too
             elif pi is None and A > 60 and not b["com"]:
                 b["kind"] = "plain"
             elif A < 26:
@@ -461,7 +486,7 @@ def main():
         if at.get("PROPERTYCLASS") in (416, 270) and A < 170:
             style = "Mobile"
         old = 0 < (at.get("YEARBUILT") or 2000) < 1930
-        if place.get("county") == "king" and style not in STYLES and b["kind"] == "house":
+        if place.get("county") in ("king", "osm") and style not in STYLES and b["kind"] == "house":
             # no styles on record here: a mix that suits the size of the house, the same every time
             r = ((round(x) * 73856093) ^ (round(y) * 19349663)) % 1000 / 1000
             mix = ([("Cottage", .25), ("Ranch", .45), ("Raised ranch", .15), ("Split level", .15)] if A < 110 else
@@ -474,7 +499,7 @@ def main():
             st = st or (2 if style in ("Colonial", "Contemporary") else 1)
             if (round(x) * 31 + round(y) * 17) % 10 < 6:
                 at = dict(at, NUMBEROFFIREPLACES=1)
-        if place.get("county") == "king" and at.get("PROPERTYCLASS") == 411 and not st:
+        if place.get("county") in ("king", "osm") and at.get("PROPERTYCLASS") == 411 and not st:
             st = 3
         if style not in STYLES:
             style = "Old style" if old else "Colonial" if st >= 2 else "Ranch"
@@ -528,8 +553,9 @@ def main():
 
     with open(out, "w", encoding="utf-8", newline="\n") as fo:
         fo.write("// PlowTime buildings: simplified outlines and styles for the area around the start point.\n")
-        fo.write("// Outlines and styles from Monroe County, NY public GIS; business names (c) OpenStreetMap contributors, ODbL.\n" if place.get("county") != "king" else
-                 "// Outlines and business names (c) OpenStreetMap contributors, ODbL; what each parcel is used for from King County, WA public GIS.\n")
+        fo.write({"king": "// Outlines and business names (c) OpenStreetMap contributors, ODbL; what each parcel is used for from King County, WA public GIS.\n",
+                  "osm": "// Outlines, uses and business names (c) OpenStreetMap contributors, ODbL.\n"}.get(place.get("county"),
+                 "// Outlines and styles from Monroe County, NY public GIS; business names (c) OpenStreetMap contributors, ODbL.\n"))
         fo.write("// Generated by tools/build-buildings.py; don't edit by hand. Each building: x, y (decimeters), heading\n")
         fo.write("// (milliradians), kind, style, walls, stories, flags (1 chimney, 2 garage, 4 old), house, driveway x z,\n")
         fo.write("// garage door x z width, block count, then x z width depth per block.\n")

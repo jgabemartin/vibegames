@@ -1,6 +1,6 @@
 # PlowTime v2.0
 
-A snow plow game on real roads. Pick a state, then a town and a place to start: the back roads within 5 miles of 575 Martin Road in Hamlin, New York, the village streets and farm roads within 5 miles of West Avenue in Hilton, New York, or the hilly streets within 5 miles of Lake Park in Kirkland, Washington. Plow into snowmen, drifts, mailboxes and presents for points. In Hamlin, start each shift from 575 Martin Road, the Hamlin Highway Department or Hamlin Beach State Park. In Hilton, start on West Avenue, heading east into the village. In Kirkland, start on 72nd Avenue NE at Lake Park, heading north. It starts at dusk and gets darker as you go. It lasts until the fuel runs out. The 3D view, from above and behind the truck, is drawn in 16-bit-style pixel art to match SkyRaider.
+A snow plow game on real roads. Pick a state, then a town and a place to start: the back roads within 5 miles of 575 Martin Road in Hamlin, New York, the village streets and farm roads within 5 miles of West Avenue in Hilton, New York, the hilly streets within 5 miles of Lake Park in Kirkland, Washington, or the river hills and farm roads within 5 miles of NW North Albany Road in North Albany, Oregon. Plow into snowmen, drifts, mailboxes and presents for points. In Hamlin, start each shift from 575 Martin Road, the Hamlin Highway Department or Hamlin Beach State Park. In Hilton, start on West Avenue, heading east into the village. In Kirkland, start on 72nd Avenue NE at Lake Park, heading north. In North Albany, start on NW North Albany Road by the middle school, heading north. It starts at dusk and gets darker as you go. It lasts until the fuel runs out. The 3D view, from above and behind the truck, is drawn in 16-bit-style pixel art to match SkyRaider.
 
 ## How to play
 
@@ -43,12 +43,13 @@ Hold the phone sideways. The game asks you to turn it if it's upright.
 ### Driving
 
 - After the title screen, a second page invites you to find two kinds of secret: Santa's shipping HQ (every town has one) and the huts hidden in the woods. It shows what you've found so far (Santa's HQ, and how many huts you've visited), and remembers it between shifts. Each town keeps its own.
-- Then pick a state: **New York** (Hamlin and Hilton) or **Washington** (Kirkland). Then pick where to start. The game remembers your last choices. After a shift it goes straight to the starting places for the same state, with **Other states** at the bottom to go back. Picking a place in another town loads that town's map and goes straight to that start, ready to roll.
+- Then pick a state: **New York** (Hamlin and Hilton), **Washington** (Kirkland) or **Oregon** (North Albany). Then pick where to start. The game remembers your last choices. After a shift it goes straight to the starting places for the same state, with **Other states** at the bottom to go back. Picking a place in another town loads that town's map and goes straight to that start, ready to roll.
   - **575 Martin Rd** (Hamlin): parked in the driveway. Left is north on Martin Road, right is south.
   - **Hamlin Highway Dept** (91 Railroad Ave): parked in the yard by the town garage, past the dead end of Railroad Avenue. The only way out is west, so there's one **Go** sign.
   - **Hamlin Beach State Park:** stopped on Park Service Road beside the picnic pavilion, pointing north. There's one **Go** sign here too.
   - **Hilton Village** (Hilton): stopped on West Avenue just west of the village center, pointing east toward Main Street, with one **Go** sign.
   - **Lake Park** (Kirkland): stopped on 72nd Avenue NE by the Lake Park neighborhood, pointing north, with one **Go** sign.
+  - **North Albany** (North Albany): stopped on NW North Albany Road by North Albany Middle School, pointing north, with one **Go** sign.
 - Then choose **left** or **right** to pull out: tap a sign or that side of the screen, or press Left / Right, A / D, or 1 / 2. Where there's one **Go** sign, tap it or press 1. The clock and the fuel gauge don't start until you do.
 - The truck drives itself along the road and gets a little faster as the shift goes on. It slows down for sharp turns and dead ends.
 - You steer across the road to line the plow up with things to hit. The roads are drawn twice as wide as real ones, so there's room to weave. The snowbanks keep you on the road until you earn the **big rig** (below).
@@ -137,8 +138,8 @@ The summary shows your score, a rank and a breakdown: shift length, distance, fr
 | Snowbank Rookie | 600 |
 | Plow Jockey | 1,500 |
 | Road Warrior | 3,000 |
-| Hamlin Highway Hero (Hilton: Hilton Highway Hero; Kirkland: Kirkland Hill Climber) | 5,000 |
-| Legend of Martin Road (Hilton: Legend of West Ave; Kirkland: Legend of Lake Park) | 8,000 |
+| Hamlin Highway Hero (Hilton: Hilton Highway Hero; Kirkland: Kirkland Hill Climber; North Albany: North Albany Hill Climber) | 5,000 |
+| Legend of Martin Road (Hilton: Legend of West Ave; Kirkland: Legend of Lake Park; North Albany: Legend of North Albany Rd) | 8,000 |
 
 ## The world
 
@@ -178,7 +179,15 @@ The summary shows your score, a rank and a breakdown: shift length, distance, fr
 - **Phones** see a little less far in Kirkland, because there are so many more houses to draw.
 - **A secret:** Santa has set up shop here too. Watch the sky over the water for searchlights.
 
-### Both towns
+### North Albany, Oregon
+
+- **Roads:** every public road within 5 miles of NW North Albany Road, about 400 miles (650 km) of them, with their real names, from OpenStreetMap: North Albany's hillside streets, downtown Albany across the Willamette River, Millersburg and the farm roads between, with US 20 and Interstate 5. The Willamette River, the ponds and the creeks are frozen over.
+- **Hills:** the real ground from the USGS, from the riverbank at about 49 m (160 feet) above sea level up to the hilltops north of town at about 196 m (640 feet).
+- **Buildings:** about 32,000 real ones, in their real shapes from OpenStreetMap. Benton and Linn counties' records weren't used, so what each building is comes from OpenStreetMap: its address, its building tag and the names of shops, schools and churches. Whole streets here have no address points in OpenStreetMap, so a house-sized building among other buildings is drawn as a house. About 21,400 houses, in styles that suit their size, as in Kirkland; about 2,900 barns and 6,000 garages and sheds out on the farms; and about 300 shops and businesses.
+- **Fields and forests:** mostly the valley's grass-seed fields and pasture, with hay, orchards, wetlands and woods, from the 2025 crop map, and a shack in each square mile that has forest.
+- **A secret:** Santa has set up shop here too. Watch the sky over the river for searchlights.
+
+### Every town
 
 - **Weather and sky:** snow falls the whole time. The sky goes from a pink dusk to a starry night with a moon over the first 3 minutes.
 - **The truck:** a dark green plow truck with an open dump box and a yellow reflective stripe, a yellow V-plow that throws snow off both sides, flashing amber beacons and headlights. It leaves a dark plowed strip behind it. The camera rides close behind and above it, looking down the road.
@@ -196,6 +205,7 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the Open Database License.
 - Hamlin and Hilton: building outlines, house styles and land-use types from the public map service of [Monroe County, NY GIS](https://www.monroecounty.gov/gis). Only the style, walls, number of stories, size, year built, fireplaces and type of property were used: no owners, addresses or values. Business names are from OpenStreetMap.
 - Kirkland: building outlines from OpenStreetMap, and the present use of each parcel from the public map service of [King County GIS](https://gis-kingcounty.opendata.arcgis.com/). Only the use was taken: no owners, addresses or values.
+- North Albany: building outlines, uses and business names from OpenStreetMap only.
 - The ground's heights in every town from the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), public domain.
 - Fields, forests and wetlands from the [USDA NASS Cropland Data Layer](https://www.nass.usda.gov/Research_and_Science/Cropland/SARS1a.php) 2025, public domain.
 - 3D by [three.js](https://threejs.org/) r149 (MIT license), kept in the folder as `three.min.js`.
@@ -206,7 +216,10 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 
 ### 2.0: More towns, and hills
 
-- Pick a state, then where to start. New York has Hamlin and Hilton, and Washington has Kirkland.
+- Pick a state, then where to start. New York has Hamlin and Hilton, Washington has Kirkland, and Oregon has North Albany.
+- North Albany, Oregon: every road within 5 miles of NW North Albany Road, about 32,000 buildings from OpenStreetMap, the frozen Willamette River, and real hills from the USGS. Shifts start on NW North Albany Road, heading north. Santa's HQ is on the river.
+- The state and start pickers grow to fit a longer list, and shrink their buttons a little on short phone screens.
+- Fixed: in Hilton and Kirkland, buildings without an address (barns, garages, sheds, shops, schools and churches) weren't drawn.
 - Hilton: every road within 5 miles of West Avenue, about 15,800 real buildings from Monroe County, and the farms and woods around the village. Shifts start on West Avenue, heading east into the village.
 - Church bells fade in and out as you drive past a church.
 - Test cheats on a computer (not phones or tablets): Alt+F fills the fuel tank, Alt+B turns the truck into a big rig.
@@ -243,7 +256,7 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 
 ## Files
 
-- `index.html`: the page. It loads the chosen town's data, then the sounds, then the game, and unpacks the hills first where a town has them. Add `?place=kirkland` (or `?place=hamlin` or `?place=hilton`) to the address to open a town directly.
+- `index.html`: the page. It loads the chosen town's data, then the sounds, then the game, and unpacks the hills first where a town has them. Add `?place=kirkland` (or `?place=hamlin`, `?place=hilton` or `?place=northalbany`) to the address to open a town directly.
 - `places-v2.0.js`: the states and towns: each town's data files, title line, ranks, starting places, and where Santa's HQ stands.
 - `style-v2.0.css`: layout for the full-window view, the buttons and the intersection signs.
 - `game-v2.0.js`: the game: road network, hills, driving, scenery, targets, HUD and screens.
@@ -258,7 +271,7 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 - `three.min.js`: three.js r149, the 3D library. It has no version suffix: leave it as is on a version bump.
 - `tools/places/<town>.json`: each town's settings for the tools: its center point, radius and which data to fetch.
 - `tools/build-map.py`: downloads the OpenStreetMap data and rebuilds a town's map: `python tools/build-map.py tools/places/<town>.json <cache-folder> places/<town>/map.js`.
-- `tools/build-buildings.py`: downloads the building data and rebuilds the buildings. Run it after the map: `python tools/build-buildings.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/buildings.js`.
+- `tools/build-buildings.py`: downloads the building data and rebuilds the buildings, from the county named in the town's settings (`"monroe"` or `"king"`), or from OpenStreetMap alone with `"osm"`. Run it after the map: `python tools/build-buildings.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/buildings.js`.
 - `tools/build-land.py`: downloads the USDA crop map and rebuilds the land: `python tools/build-land.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/land.js`.
 - `tools/build-terrain.py`: downloads the USGS heights and rebuilds the hills, with level beds for the roads. With `"bench_pois": true` in the town's settings it also levels the ground under each landmark. Where a town has Lake Ontario along its edge, every height is measured from the lake's surface, so the lake meets its shore. With `"dem_water": [[x0, y0, x1, y1]]` it also finds open water the map doesn't outline inside each box (water is flat at the lake's level in the USGS heights), and writes its outlines for the game to draw as ice. Run it after the map: `python tools/build-terrain.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/terrain.js`.
 - `tools/embed-sound.py`: turns an MP3 into one of the embedded sound files, keeping only the stretch you give it: `python tools/embed-sound.py sounds/<file>.mp3 <name>-v2.0.js <NAME_MP3> <start-seconds> <end-seconds>`. With `--list` it puts several in one file, as `gifts-v2.0.js`, `trees-v2.0.js` and the other sets do: `python tools/embed-sound.py --list <name>-v2.0.js <NAME_MP3S> sounds/<file1>.mp3@<start>-<end> sounds/<file2>.mp3 ...`.

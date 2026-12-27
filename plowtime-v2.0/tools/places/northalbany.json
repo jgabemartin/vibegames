@@ -1,0 +1,14 @@
+{
+  "id": "northalbany",
+  "about": "NW North Albany Road between 1122 and 1234, North Albany OR: a point on the road in OpenStreetMap",
+  "origin": [44.65305, -123.11649],
+  "radius": 8047,
+  "connect_road": "Northwest North Albany Road",
+  "home": false,
+  "address_points": "nwr",
+  "water": true,
+  "terrain": true,
+  "bench_pois": true,
+  "cdl_year": 2025,
+  "county": "osm"
+}
