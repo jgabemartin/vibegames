@@ -164,10 +164,12 @@ def main():
 
     # ---- water: each lake, pond and river a little below its own level ----
     polys = list(M.get("water", []))
+    big = None   # the big lake along the edge of the map (Lake Ontario): drawn flat at height 0 by the game
     if M.get("lake"):
         polys.append(M["lake"])
+        big = len(polys) - 1
     levels = []
-    for f in polys:
+    for pi, f in enumerate(polys):
         xs, ys = f[0::2], f[1::2]
         i0, i1 = max(0, int((min(xs) - x0) / STEP)), min(N - 1, int((max(xs) - x0) / STEP) + 1)
         j0, j1 = max(0, int((min(ys) - y0) / STEP)), min(N - 1, int((max(ys) - y0) / STEP) + 1)
@@ -190,10 +192,75 @@ def main():
             continue
         hs = sorted(raw[k] for k in inside)
         lev = hs[len(hs) // 3]   # the water's surface, low in the range: shallow edges come out a bit high
+        if pi == big and place.get("lake_level") is not None:
+            lev = float(place["lake_level"])   # the lake's real surface (the heights out over it may be its bed)
         levels.append(round(lev, 1))
         for k in inside:
-            dem[k] = min(dem[k], lev - 1.2)
+            dem[k] = min(dem[k], lev if pi == big else lev - 1.2)
     print(len([v for v in levels if v is not None]), "water levels")
+
+    # ---- "dem_water": open water the map doesn't outline (Sandy Creek's inlet in Hamlin, say), traced from the
+    # heights themselves: the USGS flattens water to its surface, so inside each box [x0, y0, x1, y1] every spot
+    # within 0.6 m of the big lake's level is taken as water, joined up, outlined and smoothed. It is lowered a
+    # little under its ice like any other water, and its outlines go in the output for the game to draw ----
+    dem_water = []
+    if place.get("dem_water") and big is not None and levels[big] is not None:
+        lev = levels[big]
+        lake = polys[big]
+        for bx0, by0, bx1, by1 in place["dem_water"]:
+            i0, i1 = max(1, int((bx0 - x0) / STEP)), min(N - 2, int((bx1 - x0) / STEP))
+            j0, j1 = max(1, int((by0 - y0) / STEP)), min(N - 2, int((by1 - y0) / STEP))
+            wet = set()
+            for j in range(j0, j1 + 1):
+                for i in range(i0, i1 + 1):
+                    x, y = x0 + i * STEP, y0 + j * STEP
+                    if raw[j * N + i] < lev + 0.6 and not point_in(x, y, lake):
+                        wet.add((i, j))
+            # drop specks: keep only patches of at least 20 cells (2,000 square meters)
+            seen, keep = set(), set()
+            for c in wet:
+                if c in seen:
+                    continue
+                patch, stack = [], [c]
+                seen.add(c)
+                while stack:
+                    ci, cj = stack.pop()
+                    patch.append((ci, cj))
+                    for n in ((ci + 1, cj), (ci - 1, cj), (ci, cj + 1), (ci, cj - 1)):
+                        if n in wet and n not in seen:
+                            seen.add(n)
+                            stack.append(n)
+                if len(patch) >= 20:
+                    keep.update(patch)
+            # the outline: each wet cell's sides that face a dry one, chained into rings (counterclockwise)
+            nxt = {}
+            for ci, cj in keep:
+                cx_, cy_ = ci - 0.5, cj - 0.5
+                if (ci, cj - 1) not in keep: nxt[(cx_, cy_)] = (cx_ + 1, cy_)
+                if (ci + 1, cj) not in keep: nxt[(cx_ + 1, cy_)] = (cx_ + 1, cy_ + 1)
+                if (ci, cj + 1) not in keep: nxt[(cx_ + 1, cy_ + 1)] = (cx_, cy_ + 1)
+                if (ci - 1, cj) not in keep: nxt[(cx_, cy_ + 1)] = (cx_, cy_)
+            while nxt:
+                start = next(iter(nxt))
+                ring, p = [], start
+                while p in nxt:
+                    ring.append(p)
+                    p = nxt.pop(p)
+                if len(ring) < 8:
+                    continue
+                pts = [(x0 + a_ * STEP, y0 + b_ * STEP) for a_, b_ in ring]
+                for _ in range(3):   # round off the stair steps
+                    sm_ = []
+                    for k in range(len(pts)):
+                        (ax, ay), (bx, by) = pts[k], pts[(k + 1) % len(pts)]
+                        sm_ += [(0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by), (0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by)]
+                    pts = sm_
+                pts = pts[::4]
+                dem_water.append([round(v, 1) for q in pts for v in q])
+            for ci, cj in keep:
+                k = cj * N + ci
+                dem[k] = min(dem[k], lev - 0.8)
+        print(len(dem_water), "outlines of water traced from the heights")
 
     # ---- roads: a level bench along each one ----
     best_d = array.array("f", [1e9]) * (N * N)
@@ -269,6 +336,15 @@ def main():
                 w = w * w * (3 - 2 * w)
                 dem[j * N + i] = dem[j * N + i] * (1 - w) + lev * w
 
+    # ---- with a big lake, every height is measured from its surface, so the lake (drawn at 0) meets its shore ----
+    base = levels[big] if big is not None and levels[big] is not None else 0.0
+    if base:
+        for k in range(N * N):
+            dem[k] -= base
+        levels = [None if v is None else round(v - base, 1) for v in levels]
+        dem_water = [[round(v, 1) for v in f] for f in dem_water]
+        print(f"heights measured from the lake, {base:.1f} m above sea level")
+
     # ---- every 2nd point: a 20 m grid, decimeters, differences along each row ----
     G = (N - 1) // OUT_EVERY + 1
     vals = array.array("h")
@@ -282,6 +358,9 @@ def main():
         vals.byteswap()
     gz = base64.b64encode(gzip.compress(vals.tobytes(), 9)).decode("ascii")
     data = {"x0": x0, "y0": y0, "cell": STEP * OUT_EVERY, "w": G, "h": G, "levels": levels, "gz": gz}
+    if dem_water:   # extra water outlines, all at the big lake's level
+        data["water"] = dem_water
+        data["waterLevel"] = round(levels[big], 1)
     with open(out, "w", encoding="utf-8", newline="\n") as fo:
         fo.write(f"// PlowTime ground heights for {place.get('about', place['id'])}: a {G} x {G} grid, {STEP * OUT_EVERY:.0f} m apart,\n")
         fo.write("// in decimeters as differences along each row (west to east, rows south to north), gzipped.\n")

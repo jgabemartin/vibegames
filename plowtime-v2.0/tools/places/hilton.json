@@ -8,6 +8,8 @@
   "address_points": "node",
   "lake_relation": 1206310,
   "water": true,
+  "terrain": true,
+  "bench_pois": true,
   "cdl_year": 2025,
   "county": "monroe"
 }

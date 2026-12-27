@@ -7,6 +7,10 @@
   "home": true,
   "address_points": "node",
   "lake_relation": 1206310,
+  "water": true,
+  "terrain": true,
+  "bench_pois": true,
+  "dem_water": [[-1800, 600, -940, 2600]],
   "cdl_year": 2025,
   "county": "monroe"
 }

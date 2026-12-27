@@ -1,7 +1,7 @@
 // PlowTime v2.0: the places a shift can happen in, grouped by state. Each place has its own data in
 // places/<id>/ (map, buildings, land, and terrain where there are hills), written by the tools/ scripts.
 // index.html loads the chosen place's files, then the game. Switching place reloads the page.
-// santa: where Santa's HQ goes. Hamlin's layout (true) is moved so its middle is at `at` (meters from the map's
+// santa: where Santa's HQ goes. The layout (drawn first by the Brockport Yacht Club in Hamlin) is moved so its middle is at `at` (meters from the map's
 // origin) and turned `turn` degrees counterclockwise; its lane turns off the street at the corner nearest `road`.
 window.PLOW_PLACES = (() => {
   const states = [
@@ -11,11 +11,11 @@ window.PLOW_PLACES = (() => {
   const places = [
     {
       id: "hamlin", state: "NY", town: "Hamlin",
-      files: ["map", "buildings", "land"],
+      files: ["map", "buildings", "land", "terrain"],
       tagline: "SNOWY BACK ROADS OF HAMLIN, NY",
       credit: "Building data from Monroe County, NY GIS.",
       ranks: ["Hamlin Highway Hero", "Legend of Martin Road"],
-      santa: true,   // Hamlin's is where the layout was made, by the Brockport Yacht Club
+      santa: { at: [-1683.7, 2230.1], turn: 280, road: [-1737.7, 2185.9] },   // 8 Lake Road East Fork, its ship in the Sandy Creek inlet
       // the game itself fills in where these three are
       starts: [
         { name: "575 Martin Rd", sub: "HOME SWEET HOME" },
@@ -25,7 +25,7 @@ window.PLOW_PLACES = (() => {
     },
     {
       id: "hilton", state: "NY", town: "Hilton",
-      files: ["map", "buildings", "land"],
+      files: ["map", "buildings", "land", "terrain"],
       tagline: "SNOWY VILLAGE STREETS OF HILTON, NY",
       credit: "Building data from Monroe County, NY GIS.",
       ranks: ["Hilton Highway Hero", "Legend of West Ave"],

@@ -31,7 +31,7 @@ const FILES = [
 ];
 
 const PT = "plowtime-v2.0";
-const PT_CACHE = "vibegames-plowtime-2.0-1";
+const PT_CACHE = "vibegames-plowtime-2.0-2";
 // Hamlin's data is saved ahead of time; another town's (Kirkland's is big) is saved the first time it's played
 const PT_FILES = [
   "plowtime/",
@@ -48,6 +48,7 @@ const PT_FILES = [
   `${PT}/places/hamlin/map.js`,
   `${PT}/places/hamlin/buildings.js`,
   `${PT}/places/hamlin/land.js`,
+  `${PT}/places/hamlin/terrain.js`,
   `${PT}/sfx-v2.0.js`,
   `${PT}/engine-loop-v2.0.js`,
   `${PT}/horn-v2.0.js`,
@@ -60,6 +61,7 @@ const PT_FILES = [
   `${PT}/wrecks-v2.0.js`,
   `${PT}/rig-music-v2.0.js`,
   `${PT}/santa-v2.0.js`,
+  `${PT}/church-v2.0.js`,
   `${PT}/game-v2.0.js`,
 ];
 

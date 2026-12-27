@@ -373,6 +373,10 @@ if (HAMLIN) {
   if (best) best.neon = "NUTS CORNER";
 }
 M.pois = M.pois.filter((p, i) => !BD.drop.includes(i));   // these have their real buildings now
+// the churches, for their bells: the landmarks, and the real church buildings (one of each spot)
+const CHURCHES = [];
+for (const [x, y] of [...M.pois.filter((p) => p[0] === "church").map((p) => [p[1], p[2]]), ...blds.filter((q) => q.kind === "church").map((q) => [q.x, q.y])])
+  if (!CHURCHES.some((c) => Math.hypot(c.x - x, c.y - y) < 60)) CHURCHES.push({ x, y });
 
 // houses: [x, y, facing, edge, s, side, distance to road] per house
 const HS = 7, H = M.houses, NH = H.length / HS;
@@ -493,6 +497,12 @@ function pointInPoly(x, y, f) {
 }
 let lakeMinY = 1e9;
 for (let i = 1; i < M.lake.length; i += 2) lakeMinY = Math.min(lakeMinY, M.lake[i]);
+// water the map doesn't outline but the heights show (Sandy Creek's inlet in Hamlin): it joins the rest, at its level
+if (TER && TER.water) {
+  const n0 = (M.water || []).length;
+  M.water = [...(M.water || []), ...TER.water];
+  TER.levels = [...(TER.levels || []).slice(0, n0), ...TER.water.map(() => TER.waterLevel)];
+}
 // lakes, ponds and rivers (newer map files): each a ring of x, y with its box, on a grid for quick lookups
 const WATER = (M.water || []).map((f, i) => {
   let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
@@ -511,6 +521,13 @@ function waterAt(x, y) {
   return null;
 }
 const inLake = (x, y) => (y > lakeMinY - 5 && pointInPoly(x, y, M.lake)) || !!waterAt(x, y);
+// buildings where Santa's port stands (the shop at 8 Lake Road East Fork, in Hamlin), or out on water traced from
+// the heights, make way: they aren't drawn, and their mailboxes and driveways go with them
+{
+  const gone = new Set();
+  for (const q of blds) if (inPort(q.x, q.y) || (TER && TER.water && waterAt(q.x, q.y))) { q.gone = true; if (q.h >= 0) gone.add(q.h); }
+  if (gone.size) for (const e of edges) e.houses = e.houses.filter((h) => !gone.has(h));
+}
 if (TER && TER.levels && WATER.length) {
   // fill each lake's rows of grid points with its ice height, row by row across its outline
   waterLev = new Float32Array(TER.w * TER.h).fill(NaN);
@@ -884,6 +901,56 @@ if (TER) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000, 100, 100), matGround);
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
+}
+// creeks and rivers the map draws as lines: a frozen ribbon each, lying on the ground, left out where it's
+// already under a pond's or lake's ice, and cut where it passes under a road (the map tool did that)
+{
+  const pos = [], nrm = [], mat = matWater.clone();
+  mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;   // drawn over the snow it lies on
+  for (const f of M.streams || []) {
+    const hw = f[0] / 2, pts = [];
+    for (let k = 1; k < f.length - 2; k += 2) {
+      const ax = f[k], ay = f[k + 1], bx = f[k + 2], by = f[k + 3], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 4));
+      for (let i = 0; i < n; i++) pts.push([ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n]);
+    }
+    pts.push([f[f.length - 2], f[f.length - 1]]);
+    // each point's left and right edge, square to the line through its neighbors, at the height of the ground there
+    const side = pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+      return [p[0] - nx * hw, p[1] - ny * hw, p[0] + nx * hw, p[1] + ny * hw];
+    });
+    const vtx = (x, y) => { pos.push(x, standH(x, y) + 0.12, -y); nrm.push(0, 1, 0); };
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (inLake((pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2)) continue;
+      const [lax, lay, rax, ray] = side[i], [lbx, lby, rbx, rby] = side[i + 1];
+      vtx(lax, lay); vtx(rax, ray); vtx(rbx, rby);
+      vtx(lax, lay); vtx(rbx, rby); vtx(lbx, lby);
+    }
+  }
+  if (pos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+    scene.add(new THREE.Mesh(g, mat));
+  }
+}
+// trees don't grow in the creeks: the creeks' line pieces on a 40 m grid
+const streamGrid = new Map();
+for (const f of M.streams || []) for (let k = 1; k < f.length - 2; k += 2) {
+  const seg = [f[k], f[k + 1], f[k + 2], f[k + 3], f[0] / 2];
+  for (let ix = Math.floor(Math.min(f[k], f[k + 2]) / 40) - 1; ix <= Math.floor(Math.max(f[k], f[k + 2]) / 40) + 1; ix++)
+    for (let iy = Math.floor(Math.min(f[k + 1], f[k + 3]) / 40) - 1; iy <= Math.floor(Math.max(f[k + 1], f[k + 3]) / 40) + 1; iy++) {
+      const key = (ix + 2000) * 8192 + (iy + 2000), a = streamGrid.get(key);
+      if (a) a.push(seg); else streamGrid.set(key, [seg]);
+    }
+}
+function inStream(x, y, pad = 1.5) {
+  for (const [ax, ay, bx, by, hw] of streamGrid.get((Math.floor(x / 40) + 2000) * 8192 + (Math.floor(y / 40) + 2000)) || []) {
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, t = clamp(((x - ax) * dx + (y - ay) * dy) / L2, 0, 1);
+    if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < hw + pad) return true;
+  }
+  return false;
 }
 // lakes, ponds and rivers, frozen, each at its own level (the ground under them is a little lower)
 for (const wa of WATER) {
@@ -2183,7 +2250,7 @@ function pushTo(map, x, y, v) {
   a.push(v);
 }
 // the highway yard and the beach have buildings of their own
-for (const q of blds) if (q.h !== hwyHouse && !clearings.some((c) => Math.hypot(c[0] - q.x, c[1] - q.y) < c[2] + 4)) pushTo(chunkHouses, q.x, q.y, q);
+for (const q of blds) if (!q.gone && q.h !== hwyHouse && !clearings.some((c) => Math.hypot(c[0] - q.x, c[1] - q.y) < c[2] + 4)) pushTo(chunkHouses, q.x, q.y, q);
 for (const p of M.pois) pushTo(chunkPois, p[1], p[2], p);
 for (const p of portSite) pushTo(chunkPort, p[1], p[2], p);
 for (const e of edges) {
@@ -2313,7 +2380,7 @@ function landCells(cx, cy) {
   for (let i = 0; i < CH / CELL; i++) for (let j = 0; j < CH / CELL; j++) {
     const x = x0 + (i + 0.5) * CELL, y = y0 + (j + 0.5) * CELL;
     const rd = roadDist(x, y);
-    if (x * x + y * y > (M.radius + 300) ** 2 || rd < 13 || inLake(x, y) || inPort(x, y)) continue;
+    if (x * x + y * y > (M.radius + 300) ** 2 || rd < 13 || inLake(x, y) || inPort(x, y) || inStream(x, y, CELL * 0.45)) continue;
     if (nearPois.some((p) => Math.hypot(p[1] - x, p[2] - y) < 42)) continue;
     const wd = nearWoods.find((w) => pointInPoly(x, y, w.f)), land = landAt(x, y);
     if (wd ? wd.orchard : land.type === "open" || (rd < LAND_SETBACK && land.type !== "forest")) continue;
@@ -2340,7 +2407,7 @@ for (const w of woods) if (!w.orchard) for (let ix = Math.floor(w.minx / 200); i
 const wooded = (x, y) => landAt(x, y).type === "forest" || (woodsGrid.get(gk(Math.floor(x / 200), Math.floor(y / 200))) || []).some((w) => x > w.minx && x < w.maxx && y > w.miny && y < w.maxy && pointInPoly(x, y, w.f));
 const TRAIL_REACH = 300, trailCache = new Map();
 function trailOpen(x, y) {
-  if (x * x + y * y > M.radius ** 2 || inPort(x, y) || inLake(x, y) || !wooded(x, y)) return false;
+  if (x * x + y * y > M.radius ** 2 || inPort(x, y) || inLake(x, y) || inStream(x, y) || !wooded(x, y)) return false;
   if (M.pois.some((p) => Math.hypot(p[1] - x, p[2] - y) < 42)) return false;
   let clear = true;
   housesNear(x, y, 24, (h) => { if (clear && Math.hypot(H[h * HS] - x, H[h * HS + 1] - y) < 22) clear = false; });
@@ -2753,7 +2820,7 @@ function buildChunk(cx, cy) {
     let near = false;
     housesNear(x, y, 16, (j) => { if (!near && Math.hypot(H[j * HS] - x, H[j * HS + 1] - y) < 15) near = true; });
     if (near || bldDist(x, y) < 3.6) return false;
-    return !inLake(x, y);
+    return !inLake(x, y) && !inStream(x, y);
   };
   const plant = (x, y, s, kindR) => {
     const s0 = regMark(b, gb, L);
@@ -3897,7 +3964,7 @@ const breadcrumbs = [];
 function resetTruck() {
   const from = STARTS[startAt].drive;
   truck.latV = 0; truck.steer = 0; truck.speed = 0; truck.choice = null; truck.aheadKey = "";
-  truck.free = false; truck.wheel = 0;
+  truck.free = false; truck.wheel = 0; truck.corner = null;
   // parked, nose to the road, until the player picks a way to go
   truck.x = from.x; truck.y = from.y;
   truck.yaw = truck.tyaw = camYaw = from.yaw;
@@ -4197,6 +4264,12 @@ const hermit = (() => {
   scene.add(lift(g));
   return { g, arm, home: null, out: 0, x: 0, y: 0, side: 0 };
 })();
+// Churches: the bells fade in as the plow comes up to one and out as it goes by
+function updateChurches() {
+  let near = Infinity;
+  for (const c of CHURCHES) near = Math.min(near, Math.hypot(c.x - truck.x, c.y - truck.y));
+  SFX.church(near);
+}
 const metHermits = new Set();   // shacks found this shift
 function updateHermit(dt, t) {
   const far = (h) => Math.hypot(h.x - truck.x, h.y - truck.y), m = hermit;
@@ -4297,7 +4370,7 @@ function choose(o) {
   if (truck.depart) { pickWay(o); return; }
   const ahead = getAhead();
   if (!ahead.list.includes(o)) return;
-  if (edges[truck.ei].len - truck.u < 6) return;   // too late to change
+  if (edges[truck.ei].len - truck.u < Math.max(6, CORNER_R + 1)) return;   // too late to change (the truck is already into the corner)
   truck.choice = o;
   SFX.fx("click");
   panelShow(ahead);
@@ -4335,6 +4408,14 @@ canvas.addEventListener("pointercancel", pointerEnd);
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 addEventListener("keydown", (e) => {
+  // test cheats, on a computer only (not phones or tablets): Alt+F fills the tank, Alt+B makes the truck a big rig
+  if (e.altKey && !isTouch && (e.code === "KeyF" || e.code === "KeyB")) {
+    e.preventDefault();   // and keep the browser's own Alt+F menu shut
+    if (e.repeat || state !== "play" || paused) return;
+    if (e.code === "KeyF") { fuel = 100; setBanner("CHEAT: Full tank", 2); SFX.fx("gas"); }
+    else if (!bigRig) earnBigRig();
+    return;
+  }
   if (e.repeat && !e.code.startsWith("Arrow")) return;
   keys.add(e.code);
   if (e.code === "Space" || e.code === "Enter") {
@@ -4456,7 +4537,7 @@ function pause(on) {
   pointers.clear();
   showScreen(on ? "paused" : null);
   drawButtons();
-  if (on) SFX.drive(0, 0);
+  if (on) { SFX.drive(0, 0); SFX.church(Infinity); }
   SFX.rigHush(on);
 }
 function togglePause() {
@@ -4756,7 +4837,7 @@ function drawTitle(g) {
 function drawSecrets(g) {
   const santa = [
     "SANTA RUNS A SHIPPING HQ SOMEWHERE AROUND HERE.",
-    "IT'S ON THE LAKE SHORE, DOWN A LANE YOU WON'T",
+    "IT'S BY THE WATER, DOWN A LANE YOU WON'T",
     "FIND ON ANY MAP. LOOK FOR THE SEARCHLIGHTS!",
     "FIND IT FOR A BIG BONUS AND A FULL TANK.",
   ];
@@ -5057,7 +5138,7 @@ function updateFree(dt) {
   const e = edges[q.ei], dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1;
   const h = dir > 0 ? q.h : q.h + Math.PI, off = wrapAng(truck.yaw - h);
   if (Math.abs(off) > 0.5 || (e.oneway && dir !== e.oneway)) return;   // facing the wrong way down a one-way side: keep going
-  truck.free = false;
+  truck.free = false; truck.corner = null;
   truck.ei = q.ei; truck.dir = dir;
   truck.u = dir > 0 ? q.s : e.len - q.s;
   truck.lat = q.lat * dir;
@@ -5111,7 +5192,7 @@ function updateDepart(dt) {
 }
 function joinRoad() {
   const q = nearestRoad(truck.x, truck.y), e = edges[q.ei];
-  truck.ei = e.i; truck.dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1;
+  truck.ei = e.i; truck.dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1; truck.corner = null;
   truck.u = truck.dir > 0 ? q.s : e.len - q.s;
   truck.lat = q.lat * truck.dir;
   truck.tyaw = truck.yaw;
@@ -5130,6 +5211,50 @@ function updateTruck(dt) {
   else updateOnRoad(dt);
   updateBigRig(dt);
   updateWake(dt);
+}
+
+// Rounded corners: within r meters either side of an intersection, the truck's line is a curve (a quadratic
+// Bezier) from r before the corner on the road in, through the corner, to r after it on the road out. It
+// meets both roads in line, so the truck eases into the turn and out of it. Not for U-turns or nearly
+// straight on, and smaller where a road is short.
+const CORNER_R = 14;
+function cornerR(inEi, opt) {
+  const a = Math.abs(opt.turn);
+  if (a < 0.2 || a > 2.4) return 0;
+  return Math.min(CORNER_R, edges[inEi].len * 0.45, edges[opt.edge].len * 0.45);
+}
+const tmpP0 = [0, 0, 0, 0], tmpP1 = [0, 0, 0, 0], tmpP2 = [0, 0, 0, 0], tmpBend = [0, 0, 0, 0];
+// [x, y, dx, dy] on the curve where the truck is now, or null away from a corner
+function cornerCurve() {
+  const e = edges[truck.ei];
+  let r = 0, t = 0;
+  const cn = truck.corner;
+  if (cn && cn.ei === truck.ei && cn.dir === truck.dir && cn.r > 0 && truck.u < cn.r) {
+    // just past the corner: the road we came off, the corner, the road we're on
+    r = cn.r;
+    const fe = edges[cn.from.ei];
+    travelAt(cn.from.ei, cn.from.dir, fe.len - r, tmpP0);
+    travelAt(truck.ei, truck.dir, 0, tmpP1);
+    travelAt(truck.ei, truck.dir, r, tmpP2);
+    t = (truck.u + r) / (2 * r);
+  } else {
+    const plan = truck.choice || getAhead().def;
+    if (!plan) return null;
+    r = cornerR(truck.ei, plan);
+    const rem = e.len - truck.u;
+    if (r <= 0 || rem >= r) return null;
+    // coming up to it: the road we're on, the corner, the road we'll turn onto
+    travelAt(truck.ei, truck.dir, e.len - r, tmpP0);
+    travelAt(truck.ei, truck.dir, e.len, tmpP1);
+    travelAt(plan.edge, plan.dir, r, tmpP2);
+    t = (r - rem) / (2 * r);
+  }
+  const a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, d = t * t;
+  tmpBend[0] = a * tmpP0[0] + b * tmpP1[0] + d * tmpP2[0];
+  tmpBend[1] = a * tmpP0[1] + b * tmpP1[1] + d * tmpP2[1];
+  tmpBend[2] = (1 - t) * (tmpP1[0] - tmpP0[0]) + t * (tmpP2[0] - tmpP1[0]);
+  tmpBend[3] = (1 - t) * (tmpP1[1] - tmpP0[1]) + t * (tmpP2[1] - tmpP1[1]);
+  return tmpBend;
 }
 
 function updateOnRoad(dt) {
@@ -5165,18 +5290,27 @@ function updateOnRoad(dt) {
     const over = truck.u - edges[truck.ei].len;
     const a = getAhead();
     const opt = truck.choice || a.def;
+    const from = { ei: truck.ei, dir: truck.dir };
     if (opt) { truck.ei = opt.edge; truck.dir = opt.dir; }
     else truck.dir = -truck.dir;
+    truck.corner = opt ? { ei: truck.ei, dir: truck.dir, r: cornerR(from.ei, opt), from } : null;
     truck.u = over;
     getAhead();
     roadsDriven.add(edges[truck.ei].name);
   }
 
-  // heading: toward a point a little way down the road, smoothed
+  // heading: toward a point a little way down the road, smoothed. Near an intersection the truck follows
+  // a curve from the road it's on to the next one instead, so it swings round the corner
   const c = travelAt(truck.ei, truck.dir, truck.u, tmpA);
-  const cx = c[0], cy = c[1];
-  aheadPoint(7, tmpB);
-  if (Math.hypot(tmpB[0] - cx, tmpB[1] - cy) > 0.8) truck.tyaw = Math.atan2(tmpB[0] - cx, tmpB[1] - cy);
+  let cx = c[0], cy = c[1];
+  const bend = cornerCurve();
+  if (bend) {
+    cx = bend[0]; cy = bend[1];
+    truck.tyaw = Math.atan2(bend[2], bend[3]);
+  } else {
+    aheadPoint(7, tmpB);
+    if (Math.hypot(tmpB[0] - cx, tmpB[1] - cy) > 0.8) truck.tyaw = Math.atan2(tmpB[0] - cx, tmpB[1] - cy);
+  }
   const dy = wrapAng(truck.tyaw - truck.yaw);
   // a heavy truck swings round corners slowly
   truck.yaw = wrapAng(truck.yaw + clamp(dy * Math.min(1, dt * 5), -2.0 * dt, 2.0 * dt));
@@ -5672,6 +5806,7 @@ function update(dt, t) {
     updateDebris(dt);
     SFX.drive(truck.speed, state === "play" ? (plowing.length ? 2.5 : 1) : 0);
     SFX.sleds(sledD, sledAway);
+    if (state === "play") updateChurches(); else SFX.church(Infinity);
     SFX.rig(bigRig && state === "play");
   } else {
     updateItems(dt, t);

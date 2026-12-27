@@ -72,7 +72,7 @@
       const P = PLOW_PLACES.place;
       const files = [...P.files.map((f) => `places/${P.id}/${f}.js`),
         "engine-loop-v2.0.js", "horn-v2.0.js", "sled-loop-v2.0.js", "gifts-v2.0.js", "barks-v2.0.js", "cheers-v2.0.js",
-        "bonks-v2.0.js", "trees-v2.0.js", "wrecks-v2.0.js", "rig-music-v2.0.js", "santa-v2.0.js", "sfx-v2.0.js"];
+        "bonks-v2.0.js", "trees-v2.0.js", "wrecks-v2.0.js", "rig-music-v2.0.js", "santa-v2.0.js", "church-v2.0.js", "sfx-v2.0.js"];
       const load = (src) => new Promise((ok, fail) => {
         const s = document.createElement("script");
         s.src = src; s.onload = ok; s.onerror = () => fail(new Error("could not load " + src));
@@ -81,9 +81,13 @@
       async function unpackTerrain() {
         const T = window.PLOW_TERRAIN;
         if (!T || !T.gz) return;
+        // a browser that can't unzip it (iPhones before iOS 16.4) plays the town on flat ground instead
+        if (typeof DecompressionStream === "undefined") { window.PLOW_TERRAIN = null; return; }
         const bin = atob(T.gz), bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const raw = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+        let raw;
+        try { raw = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); }
+        catch (e) { window.PLOW_TERRAIN = null; return; }
         const d = new Int16Array(raw), h = new Float32Array(T.w * T.h);
         // decimeters, each one stored as the change from the point before it along the row
         for (let r = 0; r < T.h; r++) { let v = 0; for (let c = 0; c < T.w; c++) { const i = r * T.w + c; v += d[i]; h[i] = v / 10; } }

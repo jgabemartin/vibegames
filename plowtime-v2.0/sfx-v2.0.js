@@ -11,7 +11,7 @@
 // a dog's bark, a kid's "wheee", a low-fuel beep, a Jingle Bells tune and more.
 const SFX = (() => {
   let ctx = null, master = null, muted = false, noise = null;
-  let engine = null, scrape = null, music = null, sledV = null, rigV = null;
+  let engine = null, scrape = null, music = null, sledV = null, rigV = null, bellsV = null;
   const clips = {}, sets = { gift: [], bark: [], cheer: [], bonk: [], tree: [], wreck: [] }, turns = { gift: 0, bark: 0, cheer: 0, bonk: 0, tree: 0, wreck: 0 };
   let lastTree = -9;
   const santaClips = [];   // the choir, then Santa: played as recorded, not tidied
@@ -34,6 +34,7 @@ const SFX = (() => {
     const lists = { gift: typeof GIFT_MP3S !== "undefined" && GIFT_MP3S, bark: typeof BARK_MP3S !== "undefined" && BARK_MP3S,
                     cheer: typeof CHEER_MP3S !== "undefined" && CHEER_MP3S, bonk: typeof BONK_MP3S !== "undefined" && BONK_MP3S,
                     tree: typeof TREE_MP3S !== "undefined" && TREE_MP3S, wreck: typeof WRECK_MP3S !== "undefined" && WRECK_MP3S };
+    if (typeof CHURCH_MP3 !== "undefined") decode(CHURCH_MP3, (buf) => { clips.bells = seamless(buf, 1); });   // church bells, a loop
     if (typeof SANTA_MP3S !== "undefined") SANTA_MP3S.forEach((b64, i) => decode(b64, (buf) => { santaClips[i] = buf; }));
     for (const k in lists) if (lists[k]) lists[k].forEach((b64, i) => decode(b64, (buf) => { sets[k][i] = tidy(buf); }));
   }
@@ -236,6 +237,7 @@ const SFX = (() => {
     setTimeout(() => { if (e.s) e.s.stop(); else { e.o1.stop(); e.o2.stop(); } s.s.stop(); }, 600);
     engine = scrape = null;
     rig(false);
+    church(Infinity);
     if (sledV) {
       const v = sledV;
       v.g.gain.setTargetAtTime(0.0001, t, 0.1);
@@ -260,6 +262,30 @@ const SFX = (() => {
     const u = Math.max(0, 1 - d / 160);
     sledV.g.gain.setTargetAtTime(0.0001 + 0.8 * u * u, t, 0.3);
     sledV.s.playbackRate.setTargetAtTime(Math.min(1.15, Math.max(0.85, 1 - away * 0.012)), t, 0.3);
+  }
+
+  // church bells: fading in as the plow comes up to a church and out as it goes by. d in m to the nearest one
+  function church(d) {
+    if (!ctx) return;
+    const t = ctx.currentTime, u = Math.max(0, 1 - d / 200);
+    if (u <= 0 || !engine || !clips.bells || muted) {
+      if (bellsV) {
+        const v = bellsV;
+        v.g.gain.setTargetAtTime(0.0001, t, 0.4);
+        setTimeout(() => v.s.stop(), 2500);
+        bellsV = null;
+      }
+      return;
+    }
+    if (!bellsV) {
+      const s = ctx.createBufferSource(), g = ctx.createGain();
+      s.buffer = clips.bells; s.loop = true;
+      g.gain.value = 0.0001;
+      s.connect(g).connect(master);
+      s.start(t, Math.random() * clips.bells.duration);
+      bellsV = { s, g };
+    }
+    bellsV.g.gain.setTargetAtTime(0.0001 + 0.6 * u * u, t, 0.5);
   }
 
   // speed in m/s; level 0..1 for the blade
@@ -529,6 +555,6 @@ const SFX = (() => {
     setTimeout(() => g.disconnect(), 400);
   }
 
-  return { init, setMuted, startLoops, stopLoops, drive, sleds, rig, rigHush, santa, fx, jingle, stopMusic, get muted() { return muted; },
+  return { init, setMuted, startLoops, stopLoops, drive, sleds, church, rig, rigHush, santa, fx, jingle, stopMusic, get muted() { return muted; },
     get recordings() { return { loaded: Object.keys(clips), santa: santaClips.filter(Boolean).length, sets: Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.filter(Boolean).length])), turns, engine: engine ? (engine.s ? "recorded" : "code") : "off", sled: sledV ? +sledV.g.gain.value.toFixed(3) : "off", rig: rigV ? +rigV.g.gain.value.toFixed(3) : "off", state: ctx && ctx.state }; } };
 })();

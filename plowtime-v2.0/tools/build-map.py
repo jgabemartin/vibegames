@@ -37,6 +37,8 @@ def setup(place):
         "pois": f'[out:json][timeout:180];(nwr["amenity"~"place_of_worship|school|fire_station|fuel|library|townhall"]({bb});nwr["building"~"church|barn|farm|silo"]({bb});nwr["man_made"="silo"]({bb}););out center tags;',
         "addr": "[out:json][timeout:240];" + addr,
         "land": f'[out:json][timeout:180];(way["natural"="wood"]({bb});way["landuse"="forest"]({bb});way["landuse"="orchard"]({bb}););out body geom;',
+        # creeks and rivers drawn as lines (the wide ones may also have outlines, in "water")
+        "streams": f'[out:json][timeout:180];way["waterway"~"^(river|stream|canal)$"]({bb});out geom tags;',
     })
     if place.get("lake_relation"):   # one big lake along the edge of the map, closed off beyond its shore
         QUERIES["lake"] = f'[out:json][timeout:120];rel({place["lake_relation"]});way(r)({bb});out geom({bb});'
@@ -199,6 +201,7 @@ def main():
     land = fetch(cache, "land")
     lake = fetch(cache, "lake") if "lake" in QUERIES else []
     water = fetch(cache, "water") if "water" in QUERIES else []
+    streams = fetch(cache, "streams")
 
     # ---- road graph: split ways at shared nodes (intersections) ----
     use = defaultdict(int)
@@ -439,6 +442,50 @@ def main():
                 flat += [round(x), round(y)]
             water_out.append(flat)
 
+    # ---- creeks and rivers: [width, x, y, x, y...] each, cut where they pass under a road (but not a bridge) ----
+    road_w = [20, 18, 16.4, 14.8, 13.6]   # as in the game
+
+    def under_road(x, y):
+        for ei, j in grid.get((int(math.floor(x / G)), int(math.floor(y / G))), ()):
+            e = edges_out[ei]
+            if e[7] & 1:
+                continue
+            f = e[5]
+            ax, ay, bx, by = f[j], f[j + 1], f[j + 2], f[j + 3]
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy or 1e-9
+            t = max(0.0, min(1.0, ((x - ax) * dx + (y - ay) * dy) / L2))
+            if math.hypot(ax + dx * t - x, ay + dy * t - y) < road_w[e[3]] / 2 + 2.5:
+                return True
+        return False
+
+    streams_out = []
+    for w in streams:
+        t = w.get("tags", {})
+        width = {"river": 9.0, "canal": 7.0}.get(t.get("waterway"), 3.5)
+        try:
+            width = max(2.5, min(14.0, float(str(t.get("width", "")).replace("m", "").strip())))
+        except ValueError:
+            pass
+        pts = [xy(g["lat"], g["lon"]) for g in w.get("geometry", []) if g]
+        dense = []   # every 3 m or so, so the cuts at roads are tight
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            n = max(1, int(math.hypot(bx - ax, by - ay) / 3))
+            dense += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(n)]
+        if pts:
+            dense.append(pts[-1])
+        run = []
+        for p in dense + [None]:
+            if p is not None and inside(p) and not under_road(*p):
+                run.append(p)
+                continue
+            if len(run) > 3 and math.hypot(run[-1][0] - run[0][0], run[-1][1] - run[0][1]) > 8:
+                flat = [width]
+                for x, y in simplify(run, 1.0):
+                    flat += [round(x, 1), round(y, 1)]
+                streams_out.append(flat)
+            run = []
+
     # ---- one big lake (Lake Ontario): stitch the shoreline ways, west to east, then close it off to the north ----
     lake_flat = []
     chains = [[xy(g["lat"], g["lon"]) for g in w["geometry"] if g] for w in lake]
@@ -494,6 +541,7 @@ def main():
         "woods": woods,
         "lake": lake_flat,
         "water": water_out,
+        "streams": streams_out,
         "start": {"edge": ei, "s": round(s, 1), "dir": direction},
     }
     with open(out, "w", encoding="utf-8", newline="\n") as fo:
@@ -503,7 +551,7 @@ def main():
         json.dump(data, fo, separators=(",", ":"), ensure_ascii=False)
         fo.write(";\n")
     print(f"{len(edges_out)} edges, {len(nodes_out)} nodes, {len(houses)} houses, {len(pois_out)} landmarks, "
-          f"{len(woods)} woods, {len(water_out)} water, home house {home_i} at {home_d:.0f} m, start edge {ei} s={s:.0f} dir={direction}, "
+          f"{len(woods)} woods, {len(water_out)} water, {len(streams_out)} creeks, home house {home_i} at {home_d:.0f} m, start edge {ei} s={s:.0f} dir={direction}, "
           f"{os.path.getsize(out) // 1024} KB")
 
 

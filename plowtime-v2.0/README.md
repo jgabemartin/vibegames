@@ -145,6 +145,7 @@ The summary shows your score, a rank and a breakdown: shift length, distance, fr
 ### Hamlin, New York
 
 - **Roads:** every public road within 5 miles of 575 Martin Road, about 160 miles (262 km) in all, with their real names (plus one short lane that you won't find on any map). They come from OpenStreetMap. The north edge of the area is the frozen shore of Lake Ontario.
+- **Ground:** gently rolling, the way it really is, from the Lake Ontario shore up to about 58 m (190 feet) above the lake in the south. The heights come from the US Geological Survey's 3D Elevation Program, with each road given a level bed across its width.
 - **Buildings:** about 8,500 real ones, each the size and shape it really is, L-shapes and wings included, turned the way it really stands. Any too close to the road are moved back, because the game's roads are twice as wide as real ones.
 - **Houses:** about 5,500, drawn in the style the county has on record for each: ranch, raised ranch, split level, Cape Cod, Colonial, old-style farmhouse, cottage, log home, contemporary, duplex, A-frame and mobile home. Walls are siding, wood, brick, stucco, stone or logs to match. Up close there are window frames, shutters, dormers, porches with railings, wreaths, foundations and icicles. Houses with a fireplace have a chimney, and many have smoke rising from it. Colors, shutters, porches and decorations are made up. About 340 addresses with no building on the county's map get a plain house.
 - **Driveways and lights:** driveways are plowed out to the road, some with a snow-covered car. Most houses have Christmas lights along the eaves, and some have lit bushes or a lit tree in the yard.
@@ -165,7 +166,7 @@ The summary shows your score, a rank and a breakdown: shift length, distance, fr
 - **Roads:** every public road within 5 miles of West Avenue in the village of Hilton, about 238 miles (382 km) of them, with their real names, from OpenStreetMap. Hilton is about 4 miles east of Hamlin, so the two maps overlap. Lake Ontario's frozen shore runs along the north edge, and the ponds and creeks are frozen too. Where two state routes share a road, the sign shows both, such as NY 18/NY 259 on Main Street.
 - **Buildings:** about 15,800 real ones from Monroe County's public map, drawn just as in Hamlin: about 11,700 houses in the styles the county has on record, with chimneys where there's a fireplace, about 2,200 barns, about 1,200 garages and sheds, and about 200 shops and businesses, with real names where OpenStreetMap has them.
 - **Fields, forests and shacks:** the farms, orchards and woods around the village, from the same 2025 crop map, with a shack in each square mile that has forest.
-- The ground is flat, as in Hamlin.
+- The ground rises gently from the lakeshore, as much as 90 m (300 feet) higher in the south, with the real heights from the USGS, as in Hamlin and Kirkland.
 - **A secret:** Santa has set up shop here too. Watch the sky over the lake for searchlights.
 ### Kirkland, Washington
 
@@ -188,14 +189,14 @@ The 3D scene is drawn at a low resolution, about 200 to 300 lines depending on t
 
 ## Sound
 
-Some sounds are recordings: the diesel engine, which revs up with speed, the truck's double-honk horn, both for the HORN button and when you bump a deer, dog or sledder, five magic chimes and a magic puff that take turns each time you plow up a present, two dogs that take turns barking, kids cheering when the horn brings them out, a cartoon bonk for knocking over mailboxes, street signs, poles, snow stakes and burn barrels, snowmobiles that grow louder as one comes near and fade as it goes, two trees crashing down that take turns (each a little faster or slower than the last), wood and glass smashing when a building caves in, a choir that leads into Santa's ho-ho-ho and sleigh when you find his HQ, and a song that plays while you're driving a big rig, from the top each time you earn one, fading out when the rig turns back into a plow truck. The rest are made in code: the blade scraping the road, snow thumps, a crunch when a snowmobile is hit, sleigh bells for candy canes, a sparkle for golden presents, a glug for gas cans, snowballs whooshing and splatting, a kid's "wheee", a post snapping (and the trees in between when a lot go down at once), crops rustling down, a chime when signs appear, a low-fuel beep and Jingle Bells at the start and end of a shift.
+Some sounds are recordings: the diesel engine, which revs up with speed, the truck's double-honk horn, both for the HORN button and when you bump a deer, dog or sledder, five magic chimes and a magic puff that take turns each time you plow up a present, two dogs that take turns barking, kids cheering when the horn brings them out, church bells that ring louder as you come up to a church and fade as it goes by, a cartoon bonk for knocking over mailboxes, street signs, poles, snow stakes and burn barrels, snowmobiles that grow louder as one comes near and fade as it goes, two trees crashing down that take turns (each a little faster or slower than the last), wood and glass smashing when a building caves in, a choir that leads into Santa's ho-ho-ho and sleigh when you find his HQ, and a song that plays while you're driving a big rig, from the top each time you earn one, fading out when the rig turns back into a plow truck. The rest are made in code: the blade scraping the road, snow thumps, a crunch when a snowmobile is hit, sleigh bells for candy canes, a sparkle for golden presents, a glug for gas cans, snowballs whooshing and splatting, a kid's "wheee", a post snapping (and the trees in between when a lot go down at once), crops rustling down, a chime when signs appear, a low-fuel beep and Jingle Bells at the start and end of a shift.
 
 ## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the Open Database License.
 - Hamlin and Hilton: building outlines, house styles and land-use types from the public map service of [Monroe County, NY GIS](https://www.monroecounty.gov/gis). Only the style, walls, number of stories, size, year built, fireplaces and type of property were used: no owners, addresses or values. Business names are from OpenStreetMap.
 - Kirkland: building outlines from OpenStreetMap, and the present use of each parcel from the public map service of [King County GIS](https://gis-kingcounty.opendata.arcgis.com/). Only the use was taken: no owners, addresses or values.
-- Kirkland's hills from the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), public domain.
+- The ground's heights in every town from the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), public domain.
 - Fields, forests and wetlands from the [USDA NASS Cropland Data Layer](https://www.nass.usda.gov/Research_and_Science/Cropland/SARS1a.php) 2025, public domain.
 - 3D by [three.js](https://threejs.org/) r149 (MIT license), kept in the folder as `three.min.js`.
 - Jingle Bells by James Lord Pierpont (1857), public domain.
@@ -207,6 +208,12 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 
 - Pick a state, then where to start. New York has Hamlin and Hilton, and Washington has Kirkland.
 - Hilton: every road within 5 miles of West Avenue, about 15,800 real buildings from Monroe County, and the farms and woods around the village. Shifts start on West Avenue, heading east into the village.
+- Church bells fade in and out as you drive past a church.
+- Test cheats on a computer (not phones or tablets): Alt+F fills the fuel tank, Alt+B turns the truck into a big rig.
+- Creeks and streams in every town, frozen over: narrow ribbons of ice that wind through the fields and woods, with crops and trees kept back from their banks. They stop at the edge of a road (it goes over them on a culvert) and run on under bridges. Hamlin also gets its ponds and small lakes.
+- In Hamlin, Sandy Creek and its inlets are frozen over, traced from the USGS heights, and Santa has moved his HQ to new waterfront.
+- Hamlin and Hilton have their real rolling ground too, from the USGS, measured up from Lake Ontario: gentle in Hamlin (up to about 58 m above the lake), more in Hilton.
+- The truck swings round intersections on a rounded curve instead of turning on the corner point.
 - On phones, smaller labels packed against the top of the screen and a street sign that fades after a few seconds, for more room to see the road.
 - Santa's shipping HQ in every town: Hamlin's, plus new ones in Hilton and Kirkland, each down its own North Pole Lane.
 - Street signs show both routes where two share a road (NY 18/NY 259), and keep a compass word that is a street's whole name (WEST AVE, not W AVE).
@@ -241,19 +248,19 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 - `style-v2.0.css`: layout for the full-window view, the buttons and the intersection signs.
 - `game-v2.0.js`: the game: road network, hills, driving, scenery, targets, HUD and screens.
 - `sfx-v2.0.js`: the sounds and music, made with Web Audio.
-- `engine-loop-v2.0.js`, `horn-v2.0.js`, `gifts-v2.0.js`, `barks-v2.0.js`, `cheers-v2.0.js`, `bonks-v2.0.js`, `sled-loop-v2.0.js`, `trees-v2.0.js`, `wrecks-v2.0.js`, `santa-v2.0.js`, `rig-music-v2.0.js` (the big rig song, from `sounds/bb.m4a`): the recorded sounds, trimmed from the MP3s in `sounds/` and embedded so they play from disk. Made by `tools/embed-sound.py`: don't edit them by hand.
+- `engine-loop-v2.0.js`, `horn-v2.0.js`, `gifts-v2.0.js`, `barks-v2.0.js`, `cheers-v2.0.js`, `bonks-v2.0.js`, `sled-loop-v2.0.js`, `trees-v2.0.js`, `wrecks-v2.0.js`, `santa-v2.0.js`, `church-v2.0.js`, `rig-music-v2.0.js` (the big rig song, from `sounds/bb.m4a`): the recorded sounds, trimmed from the MP3s in `sounds/` and embedded so they play from disk. Made by `tools/embed-sound.py`: don't edit them by hand.
 - `sounds/`: the original recordings, and a list of the names to use for new ones.
 - `places/<town>/`: each town's data, generated by the tools below. Don't edit them by hand.
-  - `map.js`: roads, houses, landmarks, woods, lakes and rivers.
+  - `map.js`: roads, houses, landmarks, woods, lakes and ponds, and creeks and streams.
   - `buildings.js`: the buildings (shapes, styles and signs).
   - `land.js`: the fields, forests, wetlands and parks, on a grid of 20 m squares.
-  - `terrain.js` (Kirkland): the ground's height every 20 m, gzipped.
+  - `terrain.js`: the ground's height every 20 m, gzipped. On a browser too old to unzip it (iPhones before iOS 16.4) the town plays on flat ground.
 - `three.min.js`: three.js r149, the 3D library. It has no version suffix: leave it as is on a version bump.
 - `tools/places/<town>.json`: each town's settings for the tools: its center point, radius and which data to fetch.
 - `tools/build-map.py`: downloads the OpenStreetMap data and rebuilds a town's map: `python tools/build-map.py tools/places/<town>.json <cache-folder> places/<town>/map.js`.
 - `tools/build-buildings.py`: downloads the building data and rebuilds the buildings. Run it after the map: `python tools/build-buildings.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/buildings.js`.
 - `tools/build-land.py`: downloads the USDA crop map and rebuilds the land: `python tools/build-land.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/land.js`.
-- `tools/build-terrain.py`: downloads the USGS heights and rebuilds the hills, with level beds for the roads. With `"bench_pois": true` in the town's settings it also levels the ground under each landmark. Run it after the map: `python tools/build-terrain.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/terrain.js`.
+- `tools/build-terrain.py`: downloads the USGS heights and rebuilds the hills, with level beds for the roads. With `"bench_pois": true` in the town's settings it also levels the ground under each landmark. Where a town has Lake Ontario along its edge, every height is measured from the lake's surface, so the lake meets its shore. With `"dem_water": [[x0, y0, x1, y1]]` it also finds open water the map doesn't outline inside each box (water is flat at the lake's level in the USGS heights), and writes its outlines for the game to draw as ice. Run it after the map: `python tools/build-terrain.py tools/places/<town>.json <cache-folder> places/<town>/map.js places/<town>/terrain.js`.
 - `tools/embed-sound.py`: turns an MP3 into one of the embedded sound files, keeping only the stretch you give it: `python tools/embed-sound.py sounds/<file>.mp3 <name>-v2.0.js <NAME_MP3> <start-seconds> <end-seconds>`. With `--list` it puts several in one file, as `gifts-v2.0.js`, `trees-v2.0.js` and the other sets do: `python tools/embed-sound.py --list <name>-v2.0.js <NAME_MP3S> sounds/<file1>.mp3@<start>-<end> sounds/<file2>.mp3 ...`.
 - `../plowtime/`: the fixed address for the home-screen app (`index.html`, `manifest.webmanifest` and icons). `../sw.js` keeps it working offline.
 
