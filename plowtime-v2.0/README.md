@@ -220,6 +220,8 @@ Some sounds are recordings: the diesel engine, which revs up with speed, the tru
 - North Albany, Oregon: every road within 5 miles of NW North Albany Road, about 32,000 buildings from OpenStreetMap, the frozen Willamette River, and real hills from the USGS. Shifts start on NW North Albany Road, heading north. Santa's HQ is on the river.
 - The state and start pickers grow to fit a longer list, and shrink their buttons a little on short phone screens.
 - Fixed: in Hilton and Kirkland, buildings without an address (barns, garages, sheds, shops, schools and churches) weren't drawn.
+- Traffic circles: coming up to one, the signs offer every exit, named for the road it leads to (with NORTH, SOUTH and so on where two exits are on the same road). Pick one and the truck slows down, goes round by itself and takes that exit.
+- Fixed: on phones the game could start with no sound until SOUND was toggled. A tap now turns the sound on when the finger lifts, as phone browsers require, and the sound comes back after a call or switching apps.
 - Hilton: every road within 5 miles of West Avenue, about 15,800 real buildings from Monroe County, and the farms and woods around the village. Shifts start on West Avenue, heading east into the village.
 - Church bells fade in and out as you drive past a church.
 - Test cheats on a computer (not phones or tablets): Alt+F fills the fuel tank, Alt+B turns the truck into a big rig.

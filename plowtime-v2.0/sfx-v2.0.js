@@ -141,7 +141,11 @@ const SFX = (() => {
 
   function init() {
     if (ctx) {
-      if (ctx.state === "suspended") ctx.resume();
+      // "suspended" until a tap allows it; "interrupted" on iPhones after a call or another app's sound
+      if (ctx.state !== "running" && ctx.state !== "closed") {
+        ctx.resume().catch(() => {});
+        kick();
+      }
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -154,6 +158,15 @@ const SFX = (() => {
     const d = noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     loadClips();
+    if (ctx.state !== "running") ctx.resume().catch(() => {});
+    kick();
+  }
+  // a moment of silence played inside the tap: older iPhones only start the sound for something played then
+  function kick() {
+    const s = ctx.createBufferSource();
+    s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+    s.connect(ctx.destination);
+    s.start();
   }
 
   const ready = () => ctx && ctx.state === "running";

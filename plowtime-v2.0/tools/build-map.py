@@ -115,9 +115,9 @@ def oneway(tags):
 
 
 def road_flags(tags):
-    """1: a bridge, 2: a motorway (no utility poles along it), 4: a tunnel."""
+    """1: a bridge, 2: a motorway (no utility poles along it), 4: a tunnel, 8: part of a traffic circle."""
     return ((1 if tags.get("bridge") not in (None, "no") else 0) | (2 if tags.get("highway", "").startswith("motorway") else 0)
-            | (4 if tags.get("tunnel") not in (None, "no") else 0))
+            | (4 if tags.get("tunnel") not in (None, "no") else 0) | (8 if tags.get("junction") in ("roundabout", "circular") else 0))
 
 
 def rings_of(el):

@@ -227,9 +227,9 @@ const edges = M.edges.map((e, i) => {
     minx = Math.min(minx, pts[j]); maxx = Math.max(maxx, pts[j]);
     miny = Math.min(miny, pts[j + 1]); maxy = Math.max(maxy, pts[j + 1]);
   }
-  return { i, a: e[0], b: e[1], name: M.names[e[2]] || "Unnamed road", ref: (M.names[e[4]] || "").split(";").join("/"), cls: e[3], w: ROAD_W[e[3]],
+  return { i, a: e[0], b: e[1], name: M.names[e[2]] || ((e[7] || 0) & 8 ? "Traffic circle" : "Unnamed road"), ref: (M.names[e[4]] || "").split(";").join("/"), cls: e[3], w: ROAD_W[e[3]],
            oneway: e[6] || 0,   // 1: traffic only from a to b (one side of the divided parkway), -1: only b to a
-           flags: e[7] || 0,    // 1: a bridge, 2: a motorway, 4: a tunnel (older map files don't have these)
+           flags: e[7] || 0,    // 1: a bridge, 2: a motorway, 4: a tunnel, 8: part of a traffic circle (older map files don't have these)
            pts, cum, len, houses: [], bins: null, minx, miny, maxx, maxy };
 });
 for (const e of edges) {
@@ -268,20 +268,73 @@ const inPort = (x, y) => {
 };
 const tmpA = [0, 0, 0, 0], tmpB = [0, 0, 0, 0];
 
+// heading into the node at the end of edge ei, driven in direction dir; and heading out of node n along edge oi
+function headIn(ei, dir) {
+  const e = edges[ei], node = nodes[dir > 0 ? e.b : e.a];
+  travelAt(ei, dir, Math.max(0, e.len - 18), tmpA);
+  if (Math.hypot(node.x - tmpA[0], node.y - tmpA[1]) < 0.5) return Math.atan2(tmpA[2], tmpA[3]);
+  return Math.atan2(node.x - tmpA[0], node.y - tmpA[1]);
+}
+function headOut(oi, odir, n) {
+  travelAt(oi, odir, Math.min(18, edges[oi].len), tmpB);
+  return Math.atan2(tmpB[0] - nodes[n].x, tmpB[1] - nodes[n].y);
+}
+const CIRCLE = 8;   // edge flag: part of a traffic circle
+const outWays = (n, skip) => nodes[n].edges.filter((oi) => oi !== skip).map((oi) => ({ oi, odir: edges[oi].a === n ? 1 : -1 }))
+  .filter(({ oi, odir }) => !edges[oi].oneway || odir === edges[oi].oneway);
+
+// Coming up to a traffic circle, every exit is a choice, named for the road it leads to: the truck then goes
+// round the circle by itself (each option carries the rest of its route) and leaves where it was told.
+// turn is the exit's way relative to the way in, for the sign's arrow; bend is the real turn at each node.
+function circleOptions(ei, dir, n, hin) {
+  const into = outWays(n, ei).filter((w) => edges[w.oi].flags & CIRCLE);
+  if (into.length !== 1) return null;
+  const exits = [];
+  let path = [], cur = into[0], at = n, prevHead = hin;
+  for (let hop = 0; hop < 24; hop++) {
+    const bend = wrapAng(headOut(cur.oi, cur.odir, at) - prevHead);
+    path.push({ edge: cur.oi, dir: cur.odir, bend, node: at });
+    const ce = edges[cur.oi], m = cur.odir > 0 ? ce.b : ce.a, hm = headIn(cur.oi, cur.odir);
+    if (m === n) break;   // all the way round
+    const ways = outWays(m, cur.oi);
+    for (const w of ways) {
+      if (edges[w.oi].flags & CIRCLE) continue;
+      exits.push({ steps: path.slice(), exit: { edge: w.oi, dir: w.odir, bend: wrapAng(headOut(w.oi, w.odir, m) - hm), node: m } });
+    }
+    const next = ways.find((w) => edges[w.oi].flags & CIRCLE);
+    if (!next) break;
+    cur = next; at = m; prevHead = hm;
+  }
+  if (!exits.length) return null;
+  const COMPASS = ["NORTH", "EAST", "SOUTH", "WEST"];
+  return exits.map(({ steps, exit }, k, all) => {
+    const o = edges[exit.edge], h = headOut(exit.edge, exit.dir, exit.node), turn = wrapAng(h - hin);
+    // two exits onto the same road (on toward town, or back the way you came): say which way each one goes
+    const twin = all.some((q, j) => j !== k && edges[q.exit.edge].name === o.name);
+    const ref = twin ? [o.ref, COMPASS[((Math.round(h / (Math.PI / 2)) % 4) + 4) % 4]].filter(Boolean).join(" ") : o.ref;
+    let route = [{ ...exit, turn: exit.bend, name: o.name, ref, route: null }];
+    for (let j = steps.length - 1; j >= 1; j--) route = [{ ...steps[j], turn: steps[j].bend, name: o.name, ref, route }];
+    return { ...steps[0], turn, name: o.name, ref, route, circle: true };
+  });
+}
+// the choices once on a planned route round a circle: just the next piece of it
+function routeAhead(route) {
+  const r = route[0];
+  return { node: r.node, list: [r], def: r, boundary: false, hop: false, route: true };
+}
+
 // The choices at the node ahead, sorted left to right. turn > 0 is a right turn.
 function nodeOptions(ei, dir) {
   const e = edges[ei], n = dir > 0 ? e.b : e.a, node = nodes[n];
-  travelAt(ei, dir, Math.max(0, e.len - 18), tmpA);
-  let hin = Math.atan2(node.x - tmpA[0], node.y - tmpA[1]);
-  if (Math.hypot(node.x - tmpA[0], node.y - tmpA[1]) < 0.5) hin = Math.atan2(tmpA[2], tmpA[3]);
+  const hin = headIn(ei, dir);
   const list = [];
-  for (const oi of node.edges) {
+  const circ = !(e.flags & CIRCLE) && circleOptions(ei, dir, n, hin);
+  if (circ) list.push(...circ);
+  else for (const oi of node.edges) {
     if (oi === ei) continue;
     const o = edges[oi], odir = o.a === n ? 1 : -1;
     if (o.oneway && odir !== o.oneway) continue;   // no going the wrong way down one side of a divided road
-    travelAt(oi, odir, Math.min(18, o.len), tmpB);
-    const hout = Math.atan2(tmpB[0] - node.x, tmpB[1] - node.y);
-    list.push({ edge: oi, dir: odir, turn: wrapAng(hout - hin), name: o.name, ref: o.ref, node: n });
+    list.push({ edge: oi, dir: odir, turn: wrapAng(headOut(oi, odir, n) - hin), name: o.name, ref: o.ref, node: n });
   }
   // the end of one side of a divided road, at the edge of the map: cross over to the start of the other side
   let hop = false;
@@ -3963,7 +4016,7 @@ const breadcrumbs = [];
 
 function resetTruck() {
   const from = STARTS[startAt].drive;
-  truck.latV = 0; truck.steer = 0; truck.speed = 0; truck.choice = null; truck.aheadKey = "";
+  truck.latV = 0; truck.steer = 0; truck.speed = 0; truck.choice = null; truck.route = null; truck.aheadKey = "";
   truck.free = false; truck.wheel = 0; truck.corner = null;
   // parked, nose to the road, until the player picks a way to go
   truck.x = from.x; truck.y = from.y;
@@ -3977,7 +4030,7 @@ function resetTruck() {
   const list = from.straight ? [way(0)] : [way(-1), way(1)];
   truck.depart = { from, es: q.s, dist: from.straight ? from.gap : Math.abs(q.lat), s: 0, way: null, ahead: { node: -2, list, def: null } };
   const e = edges[q.ei];
-  truck.ei = q.ei; truck.dir = list[list.length - 1].dir;
+  truck.ei = q.ei; truck.dir = list[list.length - 1].dir; truck.route = null;
   truck.u = truck.dir > 0 ? q.s : e.len - q.s;
   truck.lat = 2.2;
   getAhead();
@@ -3986,9 +4039,9 @@ function resetTruck() {
 }
 
 function getAhead() {
-  const key = truck.ei + ":" + truck.dir;
+  const key = truck.ei + ":" + truck.dir + (truck.route ? ":r" + truck.route.length : "");
   if (truck.aheadKey !== key) {
-    truck.ahead = nodeOptions(truck.ei, truck.dir);
+    truck.ahead = truck.route && truck.route.length ? routeAhead(truck.route) : nodeOptions(truck.ei, truck.dir);
     truck.aheadKey = key;
     truck.choice = null;
     panelNode = -1;
@@ -4006,7 +4059,7 @@ function aheadPoint(L, out) {
     if (opt) { ei = opt.edge; dir = opt.dir; }
     else { dir = -dir; }
     first = false;
-    ahead = nodeOptions(ei, dir);
+    ahead = opt && opt.route && opt.route.length ? routeAhead(opt.route) : nodeOptions(ei, dir);
   }
   return travelAt(ei, dir, Math.min(u, edges[ei].len), out);
 }
@@ -4561,10 +4614,12 @@ function toggleSound() {
 }
 if (store("plowtime-muted") === "1") SFX.setMuted(true);
 // any tap or key lets the sound play, even where the game didn't ask for it (after switching towns, a shift
-// starts before the player has touched the new page)
+// starts before the player has touched the new page). Phone browsers only count a touch as permission when
+// the finger lifts (pointerup, touchend, click), not when it lands, so listen for those too
 const unlockSound = () => SFX.init();
-addEventListener("pointerdown", unlockSound, true);
-addEventListener("keydown", unlockSound, true);
+for (const ev of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(ev, unlockSound, true);
+// coming back to the page (after a call, or switching apps) the browser may have paused the sound
+document.addEventListener("visibilitychange", () => { if (!document.hidden) SFX.init(); });
 document.getElementById("top-buttons").addEventListener("pointerdown", (e) => e.stopPropagation());
 document.getElementById("top-buttons").addEventListener("click", (e) => {
   const btn = e.target.closest && e.target.closest("button");
@@ -5149,7 +5204,7 @@ function updateFree(dt) {
   const h = dir > 0 ? q.h : q.h + Math.PI, off = wrapAng(truck.yaw - h);
   if (Math.abs(off) > 0.5 || (e.oneway && dir !== e.oneway)) return;   // facing the wrong way down a one-way side: keep going
   truck.free = false; truck.corner = null;
-  truck.ei = q.ei; truck.dir = dir;
+  truck.ei = q.ei; truck.dir = dir; truck.route = null;
   truck.u = dir > 0 ? q.s : e.len - q.s;
   truck.lat = q.lat * dir;
   truck.yaw = truck.tyaw = wrapAng(h);
@@ -5202,7 +5257,7 @@ function updateDepart(dt) {
 }
 function joinRoad() {
   const q = nearestRoad(truck.x, truck.y), e = edges[q.ei];
-  truck.ei = e.i; truck.dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1; truck.corner = null;
+  truck.ei = e.i; truck.dir = Math.cos(truck.yaw - q.h) >= 0 ? 1 : -1; truck.corner = null; truck.route = null;
   truck.u = truck.dir > 0 ? q.s : e.len - q.s;
   truck.lat = q.lat * truck.dir;
   truck.tyaw = truck.yaw;
@@ -5229,7 +5284,7 @@ function updateTruck(dt) {
 // straight on, and smaller where a road is short.
 const CORNER_R = 14;
 function cornerR(inEi, opt) {
-  const a = Math.abs(opt.turn);
+  const a = Math.abs(opt.bend ?? opt.turn);
   if (a < 0.2 || a > 2.4) return 0;
   return Math.min(CORNER_R, edges[inEi].len * 0.45, edges[opt.edge].len * 0.45);
 }
@@ -5276,10 +5331,12 @@ function updateOnRoad(dt) {
   // speed: faster as the shift goes on, slower for corners and dead ends
   let target = state === "stall" ? 0 : Math.min(21, 13 + elapsed * 0.035);
   if (state === "play" && remaining < 50) {
+    const turn = plan ? Math.abs(plan.bend ?? plan.turn) : 0;
     if (!plan) target = Math.min(target, 6);
-    else if (Math.abs(plan.turn) > 1.9) target = Math.min(target, 7);
-    else if (Math.abs(plan.turn) > 0.85) target = Math.min(target, 10);
+    else if (turn > 1.9) target = Math.min(target, 7);
+    else if (turn > 0.85 || plan.circle) target = Math.min(target, 10);
   }
+  if (state === "play" && e.flags & CIRCLE) target = Math.min(target, 9);   // round a traffic circle
   const acc = target > truck.speed ? (plowing.length ? 0 : 5) : 9;
   truck.speed += clamp(target - truck.speed, -acc * dt, acc * dt);
 
@@ -5303,6 +5360,7 @@ function updateOnRoad(dt) {
     const from = { ei: truck.ei, dir: truck.dir };
     if (opt) { truck.ei = opt.edge; truck.dir = opt.dir; }
     else truck.dir = -truck.dir;
+    truck.route = opt && opt.route && opt.route.length ? opt.route : null;   // on round a traffic circle
     truck.corner = opt ? { ei: truck.ei, dir: truck.dir, r: cornerR(from.ei, opt), from } : null;
     truck.u = over;
     getAhead();
