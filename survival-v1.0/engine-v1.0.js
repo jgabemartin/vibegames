@@ -1,0 +1,707 @@
+// Survival!: the rules engine. No page, no network, no AI. The same seed, weather and rulings
+// always give the same run. The AI says what the player is attempting; only this file changes the player.
+// Time is minutes after midnight at the start of day 1. Position is meters from the map's northwest corner.
+const Engine = (() => {
+  const R = Rules, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), num = (v, d) => (Number.isFinite(v) ? v : d);
+  const LOCS = LOCATIONS;
+  const DEG = Math.PI / 180, STEP = R.STEP;
+
+  // ---- Seeded dice, kept inside the state so a saved run continues the same way
+  function rnd(S) {
+    S.rng = (S.rng + 0x6d2b79f5) | 0;
+    let t = Math.imul(S.rng ^ (S.rng >>> 15), 1 | S.rng);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const pick = (S, a) => a[Math.floor(rnd(S) * a.length)];
+
+  // ---- The land
+  const loc = (S) => Land.make(LOCS[S.loc], S.land);
+  function cellAt(S, p = S.pos) {
+    const L = loc(S), c = clamp(Math.floor(p.x / L.cell), 0, L.n - 1), r = clamp(Math.floor(p.y / L.cell), 0, L.n - 1);
+    return { r, c, i: r * L.n + c, elev: L.elev[r * L.n + c], cover: L.cover[r][c], stream: +L.stream[r][c] };
+  }
+  const center = (S, r, c) => ({ x: (c + 0.5) * loc(S).cell, y: (r + 0.5) * loc(S).cell });
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  function neighbors(S, r, c) {
+    const L = loc(S), o = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++)
+      if ((dr || dc) && r + dr >= 0 && r + dr < L.n && c + dc >= 0 && c + dc < L.n)
+        o.push({ r: r + dr, c: c + dc, i: (r + dr) * L.n + c + dc, elev: L.elev[(r + dr) * L.n + c + dc], stream: +L.stream[r + dr][c + dc], lake: L.cover[r + dr][c + dc] === "l", d: Math.hypot(dr, dc) * L.cell });
+    return o;
+  }
+  const nearStream = (S) => { const c = cellAt(S); return c.stream > 0 || neighbors(S, c.r, c.c).some((n) => n.d === loc(S).cell && (n.stream > 0 || n.lake)) || c.cover === "l"; };
+  const roadAt = (S, c) => loc(S).roads.find((w) => w.cells.some(([r, k]) => r === c.r && k === c.c));
+  const landmarkAt = (S, c = cellAt(S)) => loc(S).landmarks.find((l) => l.r === c.r && l.c === c.c);
+  const siteKey = (S) => { const c = cellAt(S); return c.r + "," + c.c; };
+  const site = (S) => S.sites[siteKey(S)];
+  const makeSite = (S) => (S.sites[siteKey(S)] ??= { x: S.believed.x, y: S.believed.y, shelter: { wind: 0, rain: 0, ground: 0, sun: 0 }, fire: 0, fuel: 0, wood: 0, signal: 0 });
+  // Trails and roads: which squares join, worked out once per area
+  const nets = new Map();
+  function net(S) { const L = loc(S); if (!nets.has(L.key || L.id)) { if (nets.size > 12) nets.clear(); const m = new Map(); for (const [a, b, k] of L.tracks || []) for (const [x, y] of [[a, b], [b, a]]) { if (!m.has(x)) m.set(x, []); m.get(x).push({ to: y, kind: k }); } nets.set(L.key || L.id, m); } return nets.get(L.key || L.id); }
+  // The best trail or road in a square, if the player has noticed it
+  function trackAt(S, c = cellAt(S)) { const v = S.tracks?.[c.i] && net(S).get(c.i); return v ? v.reduce((m, x) => (R.TRACK[x.kind].rank > R.TRACK[m].rank ? x.kind : m), "t") : null; }
+  // Where each way along it leads, a few squares on: { to, kind, end, elev }
+  function trackWays(S, i = cellAt(S).i, from = -1) {
+    const L = loc(S), m = net(S);
+    return (m.get(i) || []).filter((x) => x.to !== from).map((x) => { let a = i, b = x.to; for (let k = 0; k < 4; k++) { const o = (m.get(b) || []).filter((y) => y.to !== a); if (!o.length) break; const bend = (y) => ((Math.floor(y / L.n) - Math.floor(b / L.n)) * (Math.floor(b / L.n) - Math.floor(a / L.n)) + ((y % L.n) - (b % L.n)) * ((b % L.n) - (a % L.n))); const nx = o.reduce((p, y) => (bend(y.to) > bend(p.to) ? y : p)).to; a = b; b = nx; } return { ...x, end: b, elev: L.elev[b] }; });
+  }
+  function noticeTrack(S, e, boost, out) {
+    const c = cellAt(S), v = net(S).get(c.i); if (!v || S.tracks?.[c.i]) return;
+    const kind = v.reduce((m, x) => (R.TRACK[x.kind].rank > R.TRACK[m].rank ? x.kind : m), "t"), T = R.TRACK[kind], seen = Math.max(e.light, best(S, "light"));
+    if (rnd(S) > clamp(T.find * boost * (0.2 + 0.8 * seen) / (1 + e.ground * T.bury), 0, 1)) return;
+    const near = neighbors(S, c.r, c.c).some((n) => S.tracks?.[n.i]);
+    (S.tracks ??= {})[c.i] = [Math.round(S.believed.x - S.pos.x), Math.round(S.believed.y - S.pos.y)];
+    if (!near) out?.push({ type: "track", stop: true, text: `You come onto ${e.ground > 0.08 ? T.snowy : T.name}.` });
+  }
+
+  // What protects the player here: something built, or a natural roof
+  function cover(S) {
+    const a = site(S)?.shelter || { wind: 0, rain: 0, ground: 0, sun: 0 }, b = landmarkAt(S)?.shelter || a;
+    return { wind: Math.max(a.wind, b.wind), rain: Math.max(a.rain, b.rain), ground: Math.max(a.ground, b.ground, has(S, "sit_pad") ? 0.35 : 0), sun: Math.max(a.sun, b.sun) };
+  }
+
+  // ---- Air, light, snow
+  const skyMemo = new Map(), dayMemo = new Map(); // the sky only depends on place and time, so work each moment out once
+  function memo(m, key, make) { let v = m.get(key); if (v === undefined) { if (m.size > 6000) m.clear(); m.set(key, (v = make())); } return v; }
+  const sky = (S, ms) => { const L = loc(S), t = Math.round(ms / 6e4); return memo(skyMemo, L.id + t, () => ({ sun: Astronomy.sun(t * 6e4, L.lat, L.lon), moon: Astronomy.moon(t * 6e4, L.lat, L.lon) })); };
+  function dateMs(S, min = S.min) { return Date.parse(S.w.start + "T00:00Z") - S.w.offset * 36e5 + min * 6e4; }
+  function believedAir(S, min, elev) { // in what-if runs: the forecast the player heard, shifted to match what they feel now
+    const n = S.belief, t = S.w.told, i = clamp(Math.floor(min / 60), 0, 94), k = clamp(Math.floor(n.min / 60), 0, 94);
+    const a = { ...n.air };
+    if (t) { a.temp += t.temp[i] - t.temp[k]; a.precip = t.precip[i]; a.wind = Math.max(0.5, a.wind + (t.wind[i] - t.wind[k])); }
+    a.kind = a.precip < 0.05 ? "none" : a.temp <= 0.8 ? "snow" : a.temp < 2 ? "sleet" : "rain";
+    return a;
+  }
+  function env(S, min = S.min) {
+    const L = loc(S), c = cellAt(S), cv = R.COVER[c.cover];
+    const a = S.sim ? believedAir(S, min, c.elev) : Weather.at(S.w, min, c.elev, L.baseElev);
+    const { sun, moon } = sky(S, dateMs(S, min));
+    let light = sun.alt >= 6 ? 1 : sun.alt >= 0 ? 0.8 + (0.2 * sun.alt) / 6 : sun.alt >= -6 ? 0.25 + (0.55 * (sun.alt + 6)) / 6 : 0;
+    if (light) light *= (1 - 0.25 * (a.cloud / 100)) * cv.light;
+    else light = 0.03 + Math.max(0, Math.sin(moon.alt * DEG)) * moon.illum * 0.3 * (1 - 0.8 * (a.cloud / 100)) * (0.4 + 0.6 * cv.light);
+    if (a.vis < 1000) light *= 0.7 + (0.3 * a.vis) / 1000;
+    const phase = sun.alt >= -0.833 ? "day" : sun.alt >= -6 ? "twilight" : "night";
+    return { ...a, cv, elev: c.elev, light: clamp(light, 0.02, 1), phase, sunAlt: sun.alt, sunAz: sun.az, moonUp: moon.alt > 0, moonIllum: moon.illum, moonAlt: moon.alt,
+      ground: S.snow * cv.snow * (1 + clamp((c.elev - L.baseElev) / 600, -0.8, 1.2)) };
+  }
+  const daylight = (S, dayN) => { const L = loc(S), d = new Date(Date.parse(S.w.start + "T00:00Z") + dayN * 864e5).toISOString().slice(0, 10); return memo(dayMemo, L.id + d + S.w.offset, () => Astronomy.day(L.lat, L.lon, d, S.w.offset)); };
+  // Can the player tell north from south right now?
+  const oriented = (S, e = env(S)) => has(S, "compass") || (e.phase === "day" && e.cloud < 70) || (e.phase === "night" && e.cloud < 40);
+
+  // ---- Things carried
+  const has = (S, id) => S.items.some((i) => i.id === id && i.qty > 0);
+  const best = (S, prop) => S.items.reduce((m, i) => Math.max(m, i.qty > 0 ? num(R.ITEMS[i.id]?.[prop], 0) : 0), 0);
+  const holds = (S) => S.items.reduce((m, i) => m + (R.ITEMS[i.id]?.holds || 0) * i.qty, 0) + (S.items.some((i) => i.use === "container") ? 0.4 : 0);
+  const canBoil = (S) => S.items.some((i) => i.qty > 0 && R.ITEMS[i.id]?.boil);
+  function spend(S, id, n = 1) { const i = S.items.find((x) => x.id === id && x.qty > 0); if (!i) return false; i.qty -= n; if (i.qty <= 0) S.items = S.items.filter((x) => x !== i); return true; }
+
+  // ---- Condition
+  function scores(S) {
+    const b = S.body, worst = b.injuries.reduce((m, w) => Math.max(m, w.sev * (w.treated ? 0.75 : 1)), 0);
+    const s = {
+      core: R.score("core", b.core), water: R.score("water", (b.water / b.mass) * 100), energy: R.score("energy", b.kcal),
+      fatigue: R.score("fatigue", b.fatigue), sleep: R.score("sleep", Math.max(0, b.sleepDebt - 4)), // up to 4 h owed is just an ordinary evening
+      injury: Math.min(R.score("injury", worst), R.score("blood", b.blood)),
+    };
+    // Thinking: colder than 35 °C, over 2% dry [ACSM], and over 17 h awake [SLEEP] all hurt it. How they add up is tuning.
+    s.mind = clamp(100 - Math.max(0, 36 - b.core) * 12 - Math.max(0, b.core - 38.5) * 18 - Math.max(0, (b.water / b.mass) * 100 - 2) * 7
+      - Math.max(0, b.awake / 60 - 17) * 1.6 - Math.max(0, b.fatigue - 60) * 0.4 - worst * 15 - b.kcal / 900, 0, 100);
+    const body = [s.core, s.water, s.energy, s.fatigue, s.sleep, s.injury];
+    const low = Math.min(...body);
+    s.health = clamp(low - 4 * Math.max(0, body.filter((x) => x < 50).length - 1), 0, 100);
+    return s;
+  }
+  function hurt(S, type, sev, out) {
+    const names = { cut: "a cut on your hand", fall: pick(S, ["a wrenched knee", "a twisted ankle", "bruised ribs", "a badly bruised hip"]), burn: "a burn on your fingers", strain: "a pulled back muscle", cold_hands: "numb, frost-nipped fingers" };
+    const w = { type, name: names[type] || "an injury", sev: clamp(sev, 0.05, 1), bleed: type === "cut" ? sev * 1.2 : type === "fall" && sev > 0.5 ? sev : 0, treated: false };
+    S.body.injuries.push(w);
+    out?.push({ type: "injury", text: `You have ${w.name}${sev > 0.55 ? ", and it's bad" : sev < 0.25 ? ", but it's minor" : ""}.` });
+  }
+  const mobility = (S) => clamp(1 - S.body.injuries.reduce((m, w) => Math.max(m, w.type === "fall" || w.type === "strain" ? w.sev * (w.treated ? 0.6 : 0.95) : 0), 0), 0.12, 1);
+
+  // ---- Heat. A one-compartment body: heat made, minus heat lost through clothing, breath, ground and wet cloth.
+  // Clothing in clo (1 clo = 0.155 m²K/W). Shivering up to about 5 times resting [WMS-C]. Most coefficients are tuning.
+  function heat(S, e, mets, h, o) {
+    const b = S.body, k = b.mass / 70, REST = 81 * k, AREA = 1.8 * k ** 0.6;
+    const cv = o.still ? cover(S) : { wind: 0, rain: 0, ground: 0, sun: 0 }, st = o.still ? site(S) : null;
+    const wind = e.wind * 0.55 * e.cv.wind * (1 - cv.wind), shell = S.shell;
+    let clo = S.clo * (o.still ? 1 : 0.82) + best(S, "clo") * (o.still ? 1 : 0.4) + S.stuffed * 0.5;
+    clo = clo * (1 - 0.65 * S.wet) * (1 - clamp(0.045 * wind * (1 - shell), 0, 0.5));
+    const air = 0.62 / (1 + 0.9 * Math.sqrt(wind)), tEnv = e.temp + cv.wind * cv.rain * 5;
+    const solar = e.sun * 0.35 * e.cv.light * (1 - cv.sun), fire = st && st.fire > 0 ? 230 * st.fire : 0;
+    const dry = (AREA * (33 - tEnv)) / (0.155 * (clo + air)), wetLoss = S.wet * 75 * (1 + 0.12 * wind);
+    const groundLoss = o.still ? (o.lying ? 1.7 : 0.8) * (33 - clamp(e.temp, -4, 14)) * (1 - cv.ground) : 0;
+    const made = REST * mets, net = made * 0.92 + solar + fire - dry - wetLoss - groundLoss;
+    let sweat = 0, shiver = 0, stored = 0;
+    if (net >= 0) {
+      const need = ((37 - b.core) * 67.5 * k) / h, warm = clamp(need, 0, Math.min(net, 130));
+      let rest = net - warm;
+      rest -= Math.min(rest, Math.max(0, 0.8 * dry) + 45); // open a zipper, take off a hat
+      const evap = Math.min(rest, 620 * (1 - 0.45 * clamp((e.rh - 40) / 60, 0, 1)) * (b.water / b.mass > 0.04 ? 0.7 : 1));
+      sweat = evap / 680; // L per hour
+      stored = warm + rest - evap;
+    } else {
+      let short = -net - 0.25 * Math.max(0, dry); // skin blood flow shuts down first
+      if (short > 0) {
+        const cap = REST * 3.8 * (b.core > 35 ? 1 : b.core > 32 ? 0.65 : b.core > 30 ? 0.2 : 0) * clamp(1 - b.kcal / 11000, 0.35, 1) * (1 - b.fatigue * 0.004) * (o.sleep ? 0.6 : 1);
+        shiver = Math.min(short, cap);
+        short -= shiver;
+        stored = -short - 0.15 * Math.max(0, shiver - 65);
+      }
+    }
+    b.core += (stored * h) / (67.5 * k);
+    // Getting wet and drying out
+    const hit = e.precip * e.cv.rain * (1 - cv.rain) * (1 - 0.8 * Math.max(shell, best(S, "rain"))) * (e.kind === "snow" ? 0.12 : 0.3);
+    const brush = !o.still && e.ground > 0.05 ? 0.05 * (1 - 0.6 * shell) : 0;
+    const drying = (0.03 + 0.05 * (1 - e.rh / 100) + 0.008 * wind + (fire ? 0.3 * st.fire : 0) + (made > 200 ? 0.03 : 0)) * (hit > 0.05 ? 0.4 : 1) * (e.temp < 0 && !fire ? 0.5 : 1);
+    S.wet = clamp(S.wet + (hit + brush + sweat * 0.35 - drying) * h, 0, 1);
+    return { sweat, shiver: shiver / REST, net, warmEnough: net > -40 * k };
+  }
+
+  // How long wood lasts. A bigger fire burns it faster; rain, which isn't counted here, faster still
+  const burnMins = (st, wood) => Math.max(5, Math.round(wood / (0.6 + (st.fire || 0.8)) / 5) * 5), span = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`);
+
+  // One 10-minute (or shorter) slice of time
+  function tick(S, mins, a, out) {
+    const h = mins / 60, b = S.body, e = env(S), t = heat(S, e, a.mets, h, a);
+    b.kcal += (a.mets + t.shiver) * b.mass * h; // 1 MET is about 1 kcal per kg per hour
+    b.water += (0.095 * (a.mets > 2 ? 1.25 : 1) + t.sweat + (b.sick ? 0.12 : 0)) * h; // about 2-3 L a day at rest [ARMY]
+    const work = Math.max(0, a.mets - 2);
+    if (a.sleep) {
+      const q = clamp((t.warmEnough ? 1 : 0.45) * (0.7 + 0.3 * cover(S).ground) * (1 - 0.4 * S.wet), 0.2, 1);
+      b.sleepDebt = Math.max(0, b.sleepDebt - q * h); b.fatigue = Math.max(0, b.fatigue - 11 * q * h); b.awake = Math.max(0, b.awake - 150 * q * h);
+    } else {
+      b.sleepDebt += h / 3; b.awake += mins;
+      const rest = a.still && a.mets < 1.7 ? -7 * (1 - 0.5 * S.wet) : 0;
+      b.fatigue = clamp(b.fatigue + (work ** 1.1 * 2.6 + 0.8 + t.shiver * 1.6 + rest) * h, 0, 100);
+    }
+    for (const w of b.injuries) {
+      if (w.bleed > 0) { b.blood += w.bleed * h * 4; w.bleed = Math.max(0, w.bleed - (w.treated ? 6 : 0.5) * h); }
+      if (!a.still && (w.type === "fall" || w.type === "strain")) w.sev = clamp(w.sev + (w.treated ? 0.0015 : 0.005) * h * a.mets, 0, 0.95);
+      else w.sev = Math.max(0.05, w.sev - 0.004 * h);
+    }
+    if (b.sickAt && S.min >= b.sickAt && !b.sick) { b.sick = true; out?.push({ type: "sick", text: "Your stomach cramps hard. The untreated water has caught up with you." }); }
+    if (e.kind === "snow" && !S.sim) S.snow += (e.precip * 0.01) * h; // about 1 cm of snow per mm of water
+    else if (e.temp > 2 && !S.sim) S.snow = Math.max(0, S.snow - (0.0006 * (e.temp - 2) + 0.0008 * e.precip) * h);
+    // Frost-nip: NWS puts exposed-skin frostbite within 30 minutes near a wind chill of -28 °C
+    if (Weather.feels(e.temp, e.wind * e.cv.wind * (a.still ? 1 - cover(S).wind : 1)) < -27 && rnd(S) < 0.12 * h && !b.injuries.some((w) => w.type === "cold_hands")) hurt(S, "cold_hands", 0.3, out);
+    for (const k in S.sites) {
+      const s = S.sites[k];
+      if (s.fire > 0) {
+        s.fuel -= mins * (0.6 + s.fire);
+        const open = k === siteKey(S) ? Math.max(cover(S).rain, 0) : s.shelter.rain;
+        if (e.precip > 1 && e.kind !== "snow") s.fuel -= mins * e.precip * 0.25 * (1 - open);
+        const here = k === siteKey(S);
+        if (here && !a.sleep && !a.away && s.fuel < 25 && s.wood > 0) { const u = Math.min(s.wood, 45); s.fuel += u; s.wood -= u; } // anyone awake beside a fire keeps it going
+        if (s.fuel <= 0) { s.fuel = 0; s.fire = 0; if (here) out?.push({ type: "fire_out", text: s.wood > 5 ? `The fire burned out ${a.sleep ? "while you slept" : "with nobody feeding it"}. You still have wood for about ${span(burnMins(s, s.wood))}.` : "The fire burned out. The wood is gone." }); }
+      }
+      if (s.signal > 0 && e.kind === "snow") s.signal = Math.max(0, s.signal - 0.02 * e.precip * h);
+    }
+    S.shiver = t.shiver; S.coreLow = Math.min(S.coreLow ?? 37, b.core); S.coreHigh = Math.max(S.coreHigh ?? 37, b.core);
+    S.min += mins;
+    return { e, t };
+  }
+
+  // ---- Being looked for
+  function planSearch(S) {
+    const p = [], who = S.origin.who, s = S.startMin;
+    const alarm = { partner: s + 150 + rnd(S) * 120, tonight: s + 420 + rnd(S) * 240, two_days: s + 1980 + rnd(S) * 420, nobody: rnd(S) < 0.3 ? s + 2600 + rnd(S) * 700 : Infinity }[who];
+    for (let d = 0; d <= 4; d++) {
+      const l = daylight(S, d);
+      if (l.sunrise === null) continue;
+      const from = d * 1440 + l.sunrise + 45, to = d * 1440 + l.sunset - 20;
+      for (let t = from + rnd(S) * 80; t < to; t += 95 + rnd(S) * 110) if (t > alarm + 60) p.push({ t: Math.round(t), kind: rnd(S) < 0.42 ? "air" : "ground" });
+    }
+    const a = rnd(S) * 6.283, d = 300 + rnd(S) * 700;
+    return { alarm: Number.isFinite(alarm) ? Math.round(alarm) : null, passes: p.filter((q) => q.t < S.endMin), next: 0, window: null, last: { x: S.pos.x + Math.cos(a) * d, y: S.pos.y + Math.sin(a) * d } };
+  }
+  const passive = (S, e) => { // how easy the player is to spot without doing anything
+    const st = site(S), smoke = st && st.fire > 0 ? (e.wind < 7 ? 0.3 : 0.12) : 0;
+    return { see: clamp((st?.signal || 0) * 0.75 + smoke + e.cv.open * 0.16 + (S.origin.bright ? 0.05 : 0) + best(S, "signal") * 0.2, 0, 0.95), hear: smoke };
+  };
+  function search(S, out) {
+    const q = S.search, e = env(S);
+    if (q.window && S.min > q.window.until) q.window = null;
+    while (q.next < q.passes.length && q.passes[q.next].t <= S.min) {
+      const p = q.passes[q.next++], d = dist(S.pos, q.last), v = passive(S, e);
+      if (p.kind === "air") {
+        if (e.vis < 2500 || e.gust > 15 || (e.precip > 1.2)) continue; // grounded
+        if (d > 7000) continue;
+        out.push({ type: "searchers", stop: true, text: "Somewhere above the trees, you hear a helicopter." });
+        q.window = { kind: "air", until: S.min + 20 };
+        if (rnd(S) < Math.exp(-d / 3800) * (0.03 + 0.6 * v.see)) return found(S, out, "A helicopter crew spots you.");
+      } else {
+        if (d > 3500) continue;
+        if (rnd(S) < 0.55) { out.push({ type: "searchers", stop: true, text: "Very faintly, you think you hear a shout or a whistle." }); q.window = { kind: "ground", until: S.min + 25 }; }
+        if (rnd(S) < Math.exp(-d / 1500) * (0.05 + 0.3 * v.see + 0.4 * v.hear)) return found(S, out, "A search team walks out of the trees and calls your name.");
+      }
+    }
+  }
+  function found(S, out, text) { S.status = "rescued"; out.push({ type: "end", stop: true, text }); }
+
+  // ---- What the player has seen, and where they think they are
+  function lookAround(S, e, out, boost = 1) {
+    const L = loc(S), me = cellAt(S), rise = me.elev - neighbors(S, me.r, me.c).reduce((m, n) => m + n.elev, 0) / 8;
+    let far = Math.min(e.vis, 6000) * e.light * e.cv.see * boost * clamp(0.5 + rise / 60, 0.25, 1.6);
+    far = clamp(far, 120, 6000);
+    const reach = Math.ceil(far / L.cell), off = { r: Math.round((S.believed.y - S.pos.y) / L.cell), c: Math.round((S.believed.x - S.pos.x) / L.cell) };
+    for (let dr = -reach; dr <= reach; dr++) for (let dc = -reach; dc <= reach; dc++) {
+      const r = me.r + dr, c = me.c + dc, d = Math.hypot(dr, dc) * L.cell;
+      if (r < 0 || c < 0 || r >= L.n || c >= L.n || d > far) continue;
+      if (d > L.cell * 1.5) { // a ridge between hides what's behind it
+        let hidden = false;
+        for (let s = 1, n = Math.ceil(d / L.cell); s < n; s++) {
+          const e1 = L.elev[Math.round(me.r + (dr * s) / n) * L.n + Math.round(me.c + (dc * s) / n)];
+          if (e1 > me.elev + 8 + ((L.elev[r * L.n + c] - me.elev) * s) / n) { hidden = true; break; }
+        }
+        if (hidden) continue;
+      }
+      S.seenTrue[r + "," + c] = 1;
+      const br = r + off.r, bc = c + off.c;
+      if (br >= 0 && bc >= 0 && br < L.n && bc < L.n) S.seen[br + "," + bc] = r * L.n + c;
+    }
+    for (const l of L.landmarks) {
+      const p = center(S, l.r, l.c), d = dist(S.pos, p);
+      if (d > Math.max(130, Math.min(l.seen * (l.falls ? 1 : clamp(e.light * 1.3, 0.2, 1)) * boost, l.falls ? 600 : e.vis))) continue;
+      if (!S.found[l.id]) {
+        S.found[l.id] = { x: p.x + S.believed.x - S.pos.x, y: p.y + S.believed.y - S.pos.y };
+        out?.push({ type: "landmark", stop: true, id: l.id, text: `You notice ${l.name}. ${l.note}` });
+      } else if (d < 200 && S.err > 150) { // somewhere familiar: now they know where they are relative to it
+        S.believed = { x: S.found[l.id].x + S.pos.x - p.x, y: S.found[l.id].y + S.pos.y - p.y };
+        S.err = 80;
+        out?.push({ type: "fix", text: `You recognize ${l.name}. You know where you are again.` });
+      }
+    }
+  }
+
+  // Choose the next square along a trail: keep going the way you were, or pick a way that fits what was asked
+  function nextOnTrack(S, a, i, from) {
+    const L = loc(S), o = trackWays(S, i, from).filter((x) => !a.been?.has(x.to)); if (!o.length) return null;
+    const here = [i % L.n, Math.floor(i / L.n)], turn = (x, deg, far) => { const p = far ? x.end : x.to, b = (Math.atan2((p % L.n) - here[0], -(Math.floor(p / L.n) - here[1])) / DEG + 360) % 360; return Math.abs(((b - deg + 540) % 360) - 180); };
+    const big = (x) => R.TRACK[x.kind].rank * 12, first = from < 0;
+    const cost = a.target in R.COMPASS ? (x) => turn(x, R.COMPASS[a.target], true) - big(x) : first && a.direction !== "trail" ? (x) => (a.direction === "trail_down" ? 1 : -1) * x.elev - big(x) / 10 : (x) => turn(x, S.heading) - big(x);
+    return o.reduce((m, x) => (cost(x) < cost(m) ? x : m));
+  }
+
+  function walk(S, a, mins, e, out) {
+    const L = loc(S), c = cellAt(S), nb = neighbors(S, c.r, c.c);
+    let ang = null, follow = false, target = null; // ang: compass degrees
+    const toward = (p) => (Math.atan2(p.x - S.pos.x, -(p.y - S.pos.y)) / DEG + 360) % 360;
+    const D = a.direction;
+    if (D in R.COMPASS) ang = R.COMPASS[D];
+    else if (D === "downhill" || D === "downstream" || D === "upstream") {
+      follow = true;
+      if (D === "upstream") target = nb.filter((n) => L.down[n.i] === c.i).sort((x, y) => y.stream - x.stream)[0];
+      else if (D === "downstream" && !c.stream) target = nb.filter((n) => n.stream).sort((x, y) => x.elev - y.elev)[0];
+      if (!target && D !== "upstream" && L.down[c.i] >= 0) target = { r: Math.floor(L.down[c.i] / L.n), c: L.down[c.i] % L.n };
+      if (!target) return { blocked: D === "upstream" ? "The water splits into seeps and disappears under the ground." : "The ground is too confusing here to follow." };
+      ang = toward(center(S, target.r, target.c));
+    } else if (D.startsWith("trail")) {
+      if (!trackAt(S, c)) return { blocked: "You don't see a trail or a road here to follow." };
+      follow = true; a.been ??= new Set([c.i]);
+      if (S.sim) ang = S.heading; // judging: they can't know where it goes
+      else {
+        if (!a.next) { const w = S.along, same = w && w.at === c.i && w.mode === D + a.target; a.next = nextOnTrack(S, a, c.i, same ? w.from : -1); a.at = c.i; }
+        if (!a.next) return { blocked: "The track fades out here. Beyond it, there's only forest." };
+        if (rnd(S) < R.TRACK[a.next.kind].lose * (1.15 - Math.max(e.light, best(S, "light"))) * (1 + e.ground * 1.5) * (mins / 10)) { S.along = null; S.err = clamp(S.err + 60, 0, 4000); return { blocked: "You lose the track and have to cast around for it." }; }
+        ang = toward(center(S, Math.floor(a.next.to / L.n), a.next.to % L.n));
+      }
+    } else if (D === "uphill") { target = nb.slice().sort((x, y) => (y.elev - c.elev) / y.d - (x.elev - c.elev) / x.d)[0]; if (target.elev <= c.elev) return { blocked: "You're already at the top of this rise." }; follow = true; ang = toward(center(S, target.r, target.c)); }
+    else if (D === "backtrack") {
+      const p = S.path[S.path.length - 2];
+      if (!p) return { blocked: "You're back where you started." };
+      ang = toward({ x: p[0], y: p[1] }); follow = true;
+      if (dist(S.pos, { x: p[0], y: p[1] }) < 60) { S.path.pop(); }
+    } else if (D === "to_landmark" && S.found[a.target]) {
+      const f = S.found[a.target];
+      if (dist(S.believed, f) < 60) return { blocked: "By your reckoning you should be there, but you may be off." , arrived: true };
+      ang = (Math.atan2(f.x - S.believed.x, -(f.y - S.believed.y)) / DEG + 360) % 360;
+    } else ang = (S.heading + (rnd(S) - 0.5) * 80 + 360) % 360;
+
+    const intended = ang, know = oriented(S, e), skill = clamp(a.navQ ?? 0, 0, 1);
+    if (!follow) { // without a reference, people drift and circle
+      const wander = (know ? 7 : e.light > 0.4 && e.vis > 800 ? 24 : 48) * (1 - 0.6 * skill);
+      if (a.bias === undefined) a.bias = (rnd(S) - 0.5) * 2 * wander * (know ? 0.6 : 1.6);
+      a.bias += (rnd(S) - 0.5) * wander * 0.7;
+      ang = (ang + a.bias + 360) % 360;
+    }
+    const dx = Math.sin(ang * DEG), dy = -Math.cos(ang * DEG);
+    const ahead = cellAt(S, { x: S.pos.x + dx * 200, y: S.pos.y + dy * 200 }), slope = (ahead.elev - c.elev) / 250;
+    const snowAid = best(S, "snow"), snow = 1 / (1 + e.ground * 1.7 * (1 - snowAid));
+    const light = clamp(Math.max(e.light, best(S, "light")) * 1.3, 0.25, 1);
+    const pace = { slow: 0.75, normal: 1, fast: 1.25 }[a.pace] || 1;
+    const on = D.startsWith("trail") ? R.TRACK[S.sim ? trackAt(S, c) : a.next.kind] : null;
+    const speed = 3300 * Math.max(e.cv.speed, on ? on.speed : 0) * snow * Math.exp(-2.6 * Math.abs(slope + 0.03)) * (1 - S.body.fatigue * 0.0045) * light * mobility(S) * pace; // m per hour, tuning
+    const go = (speed * mins) / 60;
+    let nx = S.pos.x + dx * go, ny = S.pos.y + dy * go; const legs = [];
+    if (on && !S.sim) { // go square by square along the track, however far this step reaches
+      let left = go, p = S.pos;
+      while (left > 0 && a.next) {
+        const t = center(S, Math.floor(a.next.to / L.n), a.next.to % L.n), d = dist(p, t);
+        if (d > left) { // stops partway to the next square
+          p = { x: p.x + ((t.x - p.x) * left) / d, y: p.y + ((t.y - p.y) * left) / d };
+          const q = cellAt(S, p).i, to = a.next.to; S.heading = (Math.atan2(t.x - p.x, -(t.y - p.y)) / DEG + 360) % 360;
+          if (q !== a.at) { // over the line, or cutting a corner: they're on the track in the next square now
+            if (q !== to) p = { x: t.x + clamp(p.x - t.x, -L.cell * 0.45, L.cell * 0.45), y: t.y + clamp(p.y - t.y, -L.cell * 0.45, L.cell * 0.45) };
+            (S.tracks ??= {})[to] ??= [Math.round(S.believed.x - S.pos.x), Math.round(S.believed.y - S.pos.y)]; S.along = { at: to, from: a.at, mode: D + a.target }; a.been.add(to); const was = a.at; a.at = to; a.next = nextOnTrack(S, a, to, was);
+          }
+          legs.push(p); break;
+        }
+        left -= d; p = t; legs.push(p); a.been.add(a.next.to); S.heading = d > 1 ? ang : S.heading;
+        (S.tracks ??= {})[a.next.to] ??= [Math.round(S.believed.x - S.pos.x), Math.round(S.believed.y - S.pos.y)];
+        const was = a.at; a.at = a.next.to; S.along = { at: a.at, from: was, mode: D + a.target };
+        S.heading = (Math.atan2((a.at % L.n) - (was % L.n), -(Math.floor(a.at / L.n) - Math.floor(was / L.n))) / DEG + 360) % 360;
+        if (roadAt(S, cellAt(S, p))) break;
+        a.next = nextOnTrack(S, a, a.at, was);
+      }
+      nx = p.x; ny = p.y;
+    }
+    const W = L.n * L.cell - 1;
+    const slip = () => {
+      const mind = scores(S).mind, fall = (0.0014 + Math.max(0, Math.abs(slope) - 0.25) * 0.05) * (1 + 3 * (1 - light)) * (1 + S.body.fatigue / 60) * (1.6 - mind / 160) * pace * (e.kind === "none" ? 1 : 1.3) * (on ? 0.55 : 1) * (mins / 10);
+      if (rnd(S) < fall) hurt(S, "fall", 0.1 + rnd(S) ** 2.5 * 0.6, out);
+    };
+    if (S.sim) { S.simDist = (S.simDist || 0) + go * light; S.simBlind = (S.simBlind || 0) + (mins / 60) * Math.max(0, 1 - 2 * Math.max(e.light, best(S, "light"))); slip(); return { speed }; } // judging: distance and risk count, hidden ground doesn't. In the dark you'd walk past a road or landmark
+    if (nx < 0 || ny < 0 || nx > W || ny > W) {
+      if (roadAt(S, c)) return { speed };
+      return { blocked: "The country ahead only gets wilder: ridge after ridge with no end. You stop." };
+    }
+    // A fast walker can cross a whole square in one step, so look for a road all along the way
+    let road = null; const was = S.pos, bits = Math.ceil(go / 50);
+    S.pos = { x: nx, y: ny };
+    let from = was;
+    for (const leg of legs.length ? legs : [S.pos]) { for (let k = 1; k <= bits && !road; k++) { const p = { x: from.x + ((leg.x - from.x) * k) / bits, y: from.y + ((leg.y - from.y) * k) / bits }; road = roadAt(S, cellAt(S, p)); if (road) S.pos = p; } from = leg; }
+    if (!on) S.heading = intended; S.walked += go; (S.fullPath ??= [[...S.path[0]]]).push([Math.round(nx), Math.round(ny)]);
+    if (on) S.believed = { x: clamp(S.believed.x + S.pos.x - was.x, 0, W), y: clamp(S.believed.y + S.pos.y - was.y, 0, W) };
+    else S.believed = { x: clamp(S.believed.x + Math.sin(intended * DEG) * go * (know || follow ? 1 : 0.95), 0, W), y: clamp(S.believed.y - Math.cos(intended * DEG) * go, 0, W) };
+    S.err = clamp(S.err + go * (on ? 0.04 : follow ? 0.1 : know ? 0.12 : 0.35) * (1 - 0.6 * skill), 0, 4000);
+    const lp = S.path[S.path.length - 1];
+    if (D !== "backtrack" && dist({ x: lp[0], y: lp[1] }, S.pos) > 90) { S.path.push([Math.round(nx), Math.round(ny)]); S.trail.push([Math.round(S.believed.x), Math.round(S.believed.y)]); }
+    else if (D === "backtrack") S.trail.push([Math.round(S.believed.x), Math.round(S.believed.y)]);
+    // Falls, and creeks to get across
+    slip();
+    const n = cellAt(S);
+    if (n.i !== c.i && n.stream && !c.stream && !follow && rnd(S) < 0.12 * n.stream) { S.wet = clamp(S.wet + 0.18, 0, 1); out.push({ type: "wet", text: "Crossing the creek, you go in over your boots." }); }
+    if (road) { S.status = "reached"; out.push({ type: "end", stop: true, text: `The trees open, and there it is: ${road.name}. Headlights are coming.` }); }
+    if (S.status === "play" && !on) noticeTrack(S, e, 1, out);
+    return { speed };
+  }
+
+  // ---- Checking a ruling from the referee. Anything odd is limited or dropped; nothing here is trusted.
+  function clean(S, a) {
+    a = a && typeof a === "object" ? a : {};
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const effect = R.EFFECTS[a?.effect] ? a.effect : "other", E = R.EFFECTS[effect], T = E.tech && R.TECH[E.tech];
+    const steps = T ? [...new Set(list(a.done_steps).filter((s) => T.steps[s]))] : [];
+    let q = clamp(Math.round(num(a.quality, 1)), 0, 4);
+    if (T) q = Math.min(q, Math.round(1 + (3.4 * steps.length) / Object.keys(T.steps).length)); // no top marks without the steps
+    const items = [...new Set(list(a.items).filter((i) => S.items.some((x) => x.id === i && x.qty > 0)))];
+    return {
+      label: String(a.label || effect).slice(0, 80), effect, tech: E.tech || null, steps, quality: q, items,
+      missing: list(a.items).filter((i) => i && !S.items.some((x) => x.id === i && x.qty > 0)).slice(0, 3).map(String),
+      minutes: clamp(Math.round(num(a.minutes, 20)), E.min, E.max), mets: clamp(num(a.mets, 2), E.mets[0], E.mets[1]),
+      materials: list(a.materials).filter((m) => R.MATERIALS.includes(m)), hazards: [...new Set(list(a.hazards).filter((h) => R.HAZARDS.includes(h)))].slice(0, 2),
+      direction: R.DIRECTIONS.includes(a.direction) ? a.direction : "none", target: S.found[a.target] || (String(a.direction).startsWith("trail") && a.target in R.COMPASS) ? a.target : "", pace: ["slow", "normal", "fast"].includes(a.pace) ? a.pace : "normal",
+      amount: clamp(num(a.amount, 0), 0, 3), craft: String(a.craft_name || "").replace(/[<>{}]/g, "").slice(0, 40), use: ["container", "tool", "insulation", "signal", "carry", "other"].includes(a.craft_use) ? a.craft_use : "other",
+    };
+  }
+  function available(S, m) {
+    const c = cellAt(S), e = env(S), wood = "Ffchw".includes(c.cover);
+    return { dead_wood: wood, live_boughs: "Ffcw".includes(c.cover), bark: wood, moss_or_needles: wood, fallen_log: wood, snow: e.ground > 0.03, rocks: c.cover === "r" || nearStream(S) || e.ground < 0.05, stream_water: nearStream(S), mud: nearStream(S) && e.ground < 0.05 }[m];
+  }
+
+  // Extra checks on what each kind of action needs. Returns a reason it can't be done, or null.
+  function cannot(S, a) {
+    const st = site(S), wood = available(S, "dead_wood");
+    if (a.effect === "fire" && st?.fire > 0) return "A fire is already burning here.";
+    if (a.effect === "fire" && !(wood || st?.wood > 0)) return "There's nothing here to burn.";
+    if (a.effect === "gather_wood" && !wood) return "There's no wood within reach here.";
+    if (a.effect === "feed_fire" && !(st?.fire > 0)) return "There's no fire to feed.";
+    if (a.effect === "feed_fire" && !(st?.wood > 0) && !wood) return "There's no wood left to burn.";
+    if (a.effect === "melt_snow" && !available(S, "snow")) return "There's no snow here to melt.";
+    if (["melt_snow", "collect_water"].includes(a.effect) && holds(S) <= 0) return a.effect === "melt_snow" ? "You have nothing to melt snow in." : null;
+    if (a.effect === "collect_water" && !nearStream(S)) return "You search, but there's no running water near here.";
+    if (a.effect === "treat_water" && S.raw <= 0) return "You have no untreated water to treat.";
+    if (a.effect === "treat_water" && !has(S, "purify_tabs") && !(st?.fire > 0 && canBoil(S))) return "You have no way to make water safe right now. Boiling needs a fire and something that can sit in it.";
+    if (a.effect === "drink" && S.water + S.raw <= 0 && !nearStream(S) && !available(S, "snow")) return "You have nothing to drink.";
+    if (a.effect === "eat" && !S.items.some((i) => R.ITEMS[i.id]?.kcal) && !S.forage) return "You have no food left.";
+    if (a.effect === "first_aid" && !S.body.injuries.some((w) => !w.treated)) return "You have no untreated injuries.";
+    if (["shelter", "insulate_ground"].includes(a.effect) && !available(S, "live_boughs") && !available(S, "snow") && !available(S, "rocks")) return "There's nothing here to build with.";
+    if (a.effect === "insulate_clothes" && !available(S, "moss_or_needles")) return "There's nothing dry enough here to stuff your clothes with.";
+    return null;
+  }
+
+  const STILL = new Set(["wait", "rest", "sleep", "eat", "drink", "first_aid", "treat_water", "melt_snow", "dry_clothes", "feed_fire", "signal_sound", "craft", "navigate"]);
+
+  // Run one checked action. Pushes events; returns what happened.
+  function act(S, a, out) {
+    const res = { label: a.label, effect: a.effect, ok: null, planned: a.minutes, actual: 0, status: "done", quality: a.quality, steps: a.steps, tech: a.tech };
+    const no = cannot(S, a);
+    if (no) { res.ok = false; res.status = "impossible"; res.note = no; if (!S.sim) tick(S, 5, { mets: 1.6, still: true }, out); res.actual = 5; return res; }
+    const E = R.EFFECTS[a.effect], m0 = scores(S);
+    if (a.effect === "drink") drink(S, a, out);
+    if (a.effect === "eat") eat(S, a, out);
+    let need = a.minutes;
+    if (E.work) { // building jobs take the work they take
+      const e = env(S), slow = 1 / (clamp(0.45 + e.light * 0.9, 0.45, 1) * (1 - S.body.fatigue * 0.004) * (0.6 + 0.4 * (m0.mind / 100)) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1));
+      need = Math.round(clamp(Math.max(a.minutes, E.work * 0.6) * slow * (0.85 + rnd(S) * 0.4), E.min, E.max * 1.5));
+      need = Math.max(5, Math.round(need * (1 - (S.progress[a.effect] && S.progress[a.effect].at === siteKey(S) ? S.progress[a.effect].part : 0))));
+    }
+    const still = STILL.has(a.effect), sleep = a.effect === "sleep", b0 = Object.fromEntries(Object.entries(m0).map(([k, v]) => [k, R.band(v)])), e0 = env(S);
+    const how = { mets: a.mets, still, sleep, lying: sleep || a.effect === "rest", away: a.effect === "move" };
+    const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
+    while (res.actual < need) {
+      const dt = Math.min(STEP, need - res.actual), mark = out.length;
+      let e = env(S);
+      if (a.effect === "move") {
+        how.mets = clamp(5.3 * ({ slow: 0.8, normal: 1, fast: 1.3 }[a.pace]) + e.ground * 3 * (1 - best(S, "snow")), 3, 9);
+        const w = walk(S, mv, dt, e, out);
+        if (w.blocked) { res.status = w.arrived ? "done" : "blocked"; res.note = w.blocked; if (!res.actual) { tick(S, 5, how, out); res.actual = 5; } break; }
+      }
+      const t = tick(S, dt, how, out);
+      res.actual += dt; for (const x of out.slice(mark)) x.min ??= S.min;
+      if (S.sim) { if (ended(S)) break; continue; }
+      e = env(S);
+      if (a.effect === "move" || a.effect === "scout") lookAround(S, e, out, a.effect === "scout" ? 1.7 : 1);
+      if (a.effect === "scout" && S.status === "play") noticeTrack(S, e, 1.5, out);
+      if (S.status === "play") search(S, out);
+      if (ended(S, out)) { if (S.out) { res.status = "interrupted"; res.why = "passed_out"; } break; }
+      // Reasons to stop and let the player think again
+      const left = need - res.actual, s = scores(S);
+      let why = out.slice(mark).some((x) => x.stop) ? "something_noticed" : out.slice(mark).some((x) => x.type === "injury") ? "injury" : null;
+      if (!why && left >= 15) {
+        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { why = "condition_" + k; b0[k] = R.band(s[k]); break; }
+        if (!why && !sleep && e.kind !== "none" && e0.kind === "none" && e.precip > 0.3) why = "weather";
+        if (!why && !sleep && e.phase !== "day" && e0.phase === "day" && a.effect !== "rest") why = "darkness";
+        if (!why && sleep && S.body.core < 35.6 && t.t.net < 0) why = "woke_cold";
+        if (!why && sleep && e.phase === "day" && e0.phase !== "day" && S.body.sleepDebt < 3) { res.status = "done"; res.note = "You wake to daylight."; break; }
+      }
+      if (why) { res.status = left > 0 ? "interrupted" : "done"; res.why = why; if (left > 0) break; }
+    }
+    if (S.status !== "play" || S.out) return res;
+    if (E.work) {
+      const part = res.actual / need, old = S.progress[a.effect]?.at === siteKey(S) ? S.progress[a.effect].part : 0;
+      if (res.status === "interrupted" && part < 0.95) { S.progress[a.effect] = { at: siteKey(S), part: clamp(old + (1 - old) * part, 0, 0.95) }; res.ok = null; res.note = `About ${Math.round(100 * S.progress[a.effect].part)}% finished.`; return res; }
+      delete S.progress[a.effect];
+    }
+    outcome(S, a, res, out);
+    const base = { cut: 0.05, fall: 0.05, burn: 0.04, smoke: 0.08, soaking: 0.12, strain: 0.04, cold_hands: 0.05 };
+    for (const h of a.hazards) if (rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
+      if (h === "soaking") { S.wet = clamp(S.wet + 0.35, 0, 1); out.push({ type: "wet", text: "You end up soaked." }); }
+      else if (h === "smoke") out.push({ type: "smoke", text: "Smoke stings your eyes and sets you coughing." });
+      else hurt(S, h, 0.1 + rnd(S) ** 2 * 0.45, out);
+    }
+    return res;
+  }
+
+  function drink(S, a, out) {
+    let want = a.amount || 0.4;
+    want = Math.min(want, 0.35 * Math.max(1, a.minutes / 10) + 0.35);
+    const safe = Math.min(want, S.water); S.water -= safe;
+    let raw = Math.min(want - safe, S.raw); S.raw -= raw;
+    let snow = 0;
+    if (safe + raw < want) { if (nearStream(S)) raw += want - safe - raw; else if (safe + raw <= 0 && available(S, "snow")) { snow = 0.12; S.body.core -= 0.12; out.push({ type: "note", text: "You eat snow. It chills you and gives very little water." }); } }
+    const total = safe + raw + snow;
+    if (raw > 0.05) { S.rawDrunk += raw; if (!S.body.sickAt && rnd(S) < 0.05 + 0.03 * raw) S.body.sickAt = S.min + 1300 + rnd(S) * 1500; }
+    // Over about 1.4 L an hour is too much at once [NIOSH: no more than 6 cups]
+    S.body.water = Math.max(-0.3, S.body.water - total);
+    S.drank += total;
+    out.push({ type: "drink", text: `You drink about ${total.toFixed(1)} L${raw > 0.05 ? ", untreated" : ""}.` });
+  }
+  function eat(S, a, out) {
+    let foods = S.items.filter((i) => R.ITEMS[i.id]?.kcal && (!a.items.length || a.items.includes(i.id)));
+    if (!foods.length) foods = S.items.filter((i) => R.ITEMS[i.id]?.kcal);
+    let kcal = 0;
+    if (a.items.length || !S.forage) for (const f of foods.slice(0, a.items.length ? 4 : 1)) {
+      const all = R.ITEMS[f.id].kcal * f.qty, share = a.amount > 0 && a.amount <= 1 ? a.amount : 1;
+      if (f.qty > 1 && share === 1) { kcal += R.ITEMS[f.id].kcal; spend(S, f.id); } else { kcal += all * share; f.qty = +(f.qty * (1 - share)).toFixed(2); }
+    }
+    S.items = S.items.filter((i) => i.qty >= 0.05);
+    if (!kcal && S.forage) { kcal = S.forage; S.forage = 0; }
+    S.body.kcal = Math.max(-500, S.body.kcal - kcal);
+    out.push({ type: "eat", text: `You eat about ${Math.round(kcal / 10) * 10} calories.` });
+  }
+
+  function outcome(S, a, res, out) {
+    const e = env(S), s = scores(S), q = a.quality, st = makeSite(S), roll = rnd(S), cv = cover(S);
+    const hands = clamp(0.5 + s.mind / 200, 0.5, 1) * (S.body.core < 35.5 ? 0.7 : 1) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1);
+    const lm = landmarkAt(S), wetOut = clamp((e.kind === "none" ? 0 : e.precip * (e.kind === "snow" ? 0.12 : 0.28)) * e.cv.rain * (1 - cv.rain), 0, 0.7);
+    const say = (ok, note) => { res.ok = ok; res.note = note; };
+    switch (a.effect) {
+      case "fire": {
+        const tools = a.items.map((i) => [i, R.ITEMS[i]?.ignite || 0]).sort((x, y) => y[1] - x[1])[0], own = tools && tools[1] ? tools[1] : 0;
+        const p = clamp((own || 0.03) * [0.08, 0.35, 0.65, 0.92, 1.08][q] * (1 - wetOut) * (1 - clamp(e.gust * e.cv.wind * (1 - cv.wind) - 5, 0, 12) * (q >= 3 ? 0.02 : 0.045)) * hands * (lm?.drywood ? 1.15 : 1), 0.004, 0.97);
+        res.chance = p;
+        if (own && R.ITEMS[tools[0]].uses) spend(S, tools[0]);
+        if (tools?.[0] === "matches" && rnd(S) < 0.3) { spend(S, "matches"); out.push({ type: "note", text: "That was the last match." }); }
+        if (roll < p) { st.fire = clamp(0.4 + q * 0.14, 0.4, 1); st.fuel = 35 + q * 12; if (st.wood > 0) { st.fuel += Math.min(st.wood, 60); st.wood = Math.max(0, st.wood - 60); } S.lit++; say(true, `The fire catches and holds. With all your wood, it should last about ${span(burnMins(st, st.fuel + st.wood))} if you stay awake to feed it.`); }
+        else say(false, !own ? "Without a proper way to make a flame, all you get is sore hands and a little warm dust." : wetOut > 0.3 ? "The flame dies in the wet." : q < 2 ? "It flares, smokes and goes out. Something about the setup isn't right." : "It almost catches, then gutters out.");
+        break;
+      }
+      case "gather_wood": { const f = { F: 1, f: 0.9, c: 1.2 }[cellAt(S).cover] || 0.3, got = Math.round(res.actual * (3.2 + rnd(S) * 1.6) * f * (0.7 + q * 0.12) * (1 - Math.min(0.5, e.ground * 0.5)) * (0.4 + 0.6 * e.light)); st.wood += got; say(true, `You have a pile that would burn for about ${span(burnMins(st, st.wood))}.`); break; }
+      case "feed_fire": { if (!st.wood) st.wood = 25; const u = Math.min(st.wood, 240); st.fuel += u; st.wood -= u; st.fire = clamp(st.fire + 0.1, 0, 1); say(true, `The wood on it should last about ${span(burnMins(st, st.fuel))}${st.wood > 5 ? `, with about ${span(burnMins(st, st.wood))} more in the pile` : ""}.`); break; }
+      case "shelter": {
+        const g = clamp((0.25 + q * 0.17) * (0.85 + rnd(S) * 0.3) * (0.8 + 0.2 * hands) * ("Ffcw".includes(cellAt(S).cover) ? 1 : cellAt(S).cover === "h" ? 0.85 : 0.65) * (best(S, "rain") ? 1.12 : 1), 0.1, 0.92), o = st.shelter;
+        o.wind = Math.max(o.wind, g); o.rain = Math.max(o.rain, clamp(g * (a.steps.includes("cover") ? 1 : 0.6), 0, 0.92)); o.sun = Math.max(o.sun, g);
+        if (a.steps.includes("ground")) o.ground = Math.max(o.ground, clamp(0.35 + q * 0.13, 0, 0.88));
+        S.built++; say(g > 0.4, g > 0.7 ? "It's solid: tight, low and well covered." : g > 0.4 ? "It's rough, but it cuts the wind." : "It's a flimsy thing that barely slows the wind."); break;
+      }
+      case "insulate_ground": st.shelter.ground = Math.max(st.shelter.ground, clamp(0.3 + q * 0.14, 0, 0.88)); say(true, "You have a thick bed between you and the cold ground."); break;
+      case "insulate_clothes": S.stuffed = clamp(0.4 + q * 0.15, 0, 1) * (e.ground > 0.2 || e.kind !== "none" ? 0.75 : 1); say(true, "It's scratchy, but it traps warm air."); break;
+      case "dry_clothes": say(S.wet < 0.3, S.wet < 0.3 ? "Your clothes are close to dry." : st.fire > 0 ? "They're drier, but still damp." : "Without a fire, they hardly dry at all."); break;
+      case "collect_water": { const room = holds(S) - S.water - S.raw; if (room <= 0) say(true, "You find a creek, and everything you carry is already full."); else { S.raw += room; say(true, `You fill up with ${room.toFixed(1)} L of untreated water.`); } break; }
+      case "melt_snow": { const room = Math.max(0, holds(S) - S.water - S.raw), r = st.fire > 0 && canBoil(S) ? 1.2 : st.fire > 0 ? 0.6 : 0.15, got = Math.min(room, (r * res.actual) / 60); if (st.fire > 0 && canBoil(S)) S.water += got; else S.raw += got; if (st.fire <= 0) S.body.core -= 0.08; say(got > 0.05, got > 0.05 ? `You melt about ${got.toFixed(1)} L.` : "You get barely a mouthful."); break; }
+      case "treat_water": { const n = has(S, "purify_tabs") ? Math.min(S.raw, S.items.find((i) => i.id === "purify_tabs").qty * 1) : S.raw; if (!(st.fire > 0 && canBoil(S))) spend(S, "purify_tabs", Math.ceil(n)); S.raw -= n; S.water += n; say(true, `${n.toFixed(1)} L is now safe to drink.`); break; }
+      case "forage": { const cold = e.ground > 0.15, p = (cold ? 0.06 : 0.3) * (0.4 + q * 0.25); if (roll < p) { S.forage += Math.round(40 + rnd(S) * 90); say(true, "You find a little that you're sure is safe to eat."); } else say(false, cold ? "Under the snow there's nothing you'd trust." : "Nothing you can identify with confidence."); break; }
+      case "trap": if (roll < 0.02 + q * 0.02) { S.forage += 350; say(true, "Against the odds, you catch something."); } else say(false, "The traps are set, but nothing comes."); break;
+      case "signal": { const g = clamp((0.15 + q * 0.17) * (0.45 + 0.55 * e.cv.open) * (st.fire > 0 && a.steps.includes("smoke_or_flash") ? 1.3 : 1) + best(S, "signal") * 0.3, 0.05, 1); st.signal = Math.max(st.signal, g); S.signals++; if (S.search.window) hail(S, out, "air", 0.2 + g * 0.6); say(g > 0.3, g > 0.55 ? "Anyone flying over should see this." : g > 0.3 ? "It might be seen from above, with luck." : "From above, it would be lost among the trees."); break; }
+      case "signal_sound": { const v = Math.max(best(S, "sound"), 0.14) * (0.7 + q * 0.12) * clamp(1 - e.wind * e.cv.wind * 0.04, 0.4, 1); if (S.search.window) hail(S, out, "ground", 0.2 + v); if (S.status === "play") say(null, "You listen. Nothing answers."); break; }
+      case "first_aid": { const w = S.body.injuries.filter((x) => !x.treated).sort((x, y) => y.sev - x.sev)[0]; const p = 0.35 + q * 0.16 + (has(S, "first_aid_kit") ? 0.15 : 0); if (roll < p) { w.treated = true; w.sev = Math.max(0.05, w.sev - 0.05 - 0.03 * q); w.bleed *= 0.15; say(true, `You've taken care of ${w.name}.`); } else { w.bleed *= 0.6; say(false, `You do what you can for ${w.name}, but it doesn't hold well.`); } break; }
+      case "navigate": { const know = oriented(S, e), aid = (has(S, "paper_map") ? 0.35 : 0) + (know ? 0.25 : 0); S.navQ = clamp(0.1 + q * 0.13 + aid, 0, 1); S.navUntil = S.min + 240; if (roll < 0.15 + q * 0.14 + aid) { const k = 1 - 0.55 * S.navQ; S.believed = { x: S.pos.x + (S.believed.x - S.pos.x) * k, y: S.pos.y + (S.believed.y - S.pos.y) * k }; S.err *= k; say(true, "You have a clearer idea of where you are."); } else say(false, "Nothing around you gives it away."); break; }
+      case "scout": lookAround(S, e, out, 1.7); say(true, "You take a careful look around."); break;
+      case "craft": if (a.craft && S.items.filter((i) => i.made).length < 6 && roll < 0.35 + q * 0.17) { S.items.push({ id: "made_" + S.items.length + "_" + S.min, name: a.craft, qty: 1, made: true, use: a.use }); if (a.use === "insulation") S.stuffed = Math.max(S.stuffed, 0.35); say(true, `You make ${a.craft}.`); } else say(false, "It falls apart in your hands."); break;
+      default: if (res.ok === null) res.ok = true;
+    }
+  }
+  // Making contact while searchers are close
+  function hail(S, out, kind, p) {
+    const w = S.search.window, d = dist(S.pos, S.search.last);
+    if (rnd(S) < p * (w.kind === kind ? 1 : 0.35) * Math.exp(-d / (w.kind === "air" ? 5000 : 2200))) found(S, out, w.kind === "air" ? "The helicopter banks, circles back and hovers. They've seen you." : "A voice shouts back, closer this time. Then lights, moving through the trees toward you.");
+  }
+
+  function ended(S, out) {
+    if (S.status !== "play") return true;
+    if (S.out) return true;
+    const cause = failing(S, S.sim ? 0 : R.FAINT.at);
+    if (cause && S.sim) { S.status = "dead"; S.cause = cause; return true; }
+    if (S.min >= S.endMin) { S.status = "timeout"; out?.push({ type: "end", stop: true, text: "Three days have passed. The search has been called off." }); return true; }
+    if (cause) { passOut(S, cause, out); return true; }
+    return false;
+  }
+
+  // ---- Passing out, and coming round
+  // Which vital sign has fallen to this score, if any
+  function failing(S, at) {
+    const s = scores(S), b = S.body, v = [[s.core, b.core < 36 ? "the cold" : "the heat"], [s.water, "dehydration"], [R.score("blood", b.blood), "blood loss"]].sort((x, y) => x[0] - y[0])[0];
+    return v[0] <= at ? v[1] : null;
+  }
+  const DOWN = {
+    "the cold": "The cold stops hurting. Warmth floods through you, false and wonderful, and the ground comes up to meet you.", "the heat": "Your skin prickles. The world shrinks to a bright ring, tilts, and is gone.",
+    dehydration: "You try to straighten up. Gray closes in from the edges, and your legs aren't there.", "blood loss": "Your ears ring. Your hands look very far away. Then everything goes gray, and out.",
+  };
+  function passOut(S, cause, out) {
+    const N = R.NDE, seen = [], n = (S.faints ??= []).length, roll = (o) => { let x = rnd(S) * Object.values(o).reduce((a, b) => a + b, 0); return Object.keys(o).find((k) => (x -= o[k]) < 0) || Object.keys(o)[0]; };
+    const dark = rnd(S) * 100 < N.dark; seen.push(roll(N.start)); // then three more, the common ones most often
+    while (seen.length < 4) { const k = roll(Object.fromEntries(Object.entries(N.seen).filter(([x]) => !seen.includes(x)))); seen.push(k); }
+    S.out = { cause, n, seen, dark, undress: cause === "the cold" && rnd(S) * 100 < N.undress, tries: R.FAINT.tries[Math.min(n, 1)], used: 0, told: false };
+    S.faints.push({ min: S.min, cause, woke: null });
+    out?.push({ type: "faint", stop: true, text: DOWN[cause] });
+  }
+  // The odds come from the body and the camp, never from how well the player writes
+  function reviveOdds(S) {
+    const o = S.out, base = R.FAINT.odds[Math.min(o.n, 2)], c = cover(S);
+    return clamp((base[o.used] ?? base[base.length - 1]) + 0.12 * ((c.wind + c.rain) / 2) + (site(S)?.fire > 0 ? 0.08 : 0) - 0.12 * S.wet - (env(S).phase === "night" ? 0.04 : 0), 0.15, 0.92);
+  }
+  // One try at coming round. Time passes, and searchers can still find the player. The body hangs on where it was until the dice are rolled.
+  function revive(S) {
+    const o = S.out, out = [], from = S.min, b = S.body; if (!o || S.status !== "play") return null;
+    const hold = { core: b.core, water: b.water, blood: b.blood }, p = reviveOdds(S); let left = 10 + Math.round(rnd(S) * 25);
+    while (left > 0 && S.status === "play") { const dt = Math.min(STEP, left); tick(S, dt, { mets: 0.95, still: true, sleep: true, lying: true }, out); left -= dt; search(S, out); if (S.status === "play" && S.min >= S.endMin) { S.status = "timeout"; out.push({ type: "end", stop: true, text: "Three days have passed. The search has been called off." }); } }
+    Object.assign(b, hold); o.used++;
+    const f = S.faints[S.faints.length - 1], done = (result) => ({ from, to: S.min, minutes: S.min - from, result, events: out, results: [] });
+    if (S.status !== "play") { delete S.out; return done(S.status); }
+    if (rnd(S) < p) { // a last reserve buys some time, not safety
+      const F = R.FAINT;
+      if (b.core < 36) b.core = Math.max(b.core, F.cold); else b.core = Math.min(b.core, F.hot);
+      b.water = Math.min(b.water, F.water * b.mass); b.blood = Math.min(b.blood, F.blood); b.fatigue = Math.min(b.fatigue, 80); for (const w of b.injuries) w.bleed *= 0.3;
+      f.woke = S.min; delete S.out; S.err = clamp(S.err + 40, 0, 4000); S.along = null;
+      out.push({ type: "wake", text: "Air. You drag it in, and it hurts, and you're back." }); return done("awake");
+    }
+    if (o.used < o.tries) { out.push({ type: "deeper", text: "You almost surface. Then it closes over you again." }); return done("deeper"); }
+    S.status = "dead"; S.cause = o.cause; delete S.out; out.push({ type: "end", stop: true, text: `You don't wake. In the end, it's ${S.cause}.` }); return done("dead");
+  }
+
+  // ---- The whole turn
+  function run(S, actions) {
+    const out = [], results = [], from = S.min;
+    for (const raw of S.out ? [] : (actions || []).slice(0, 5)) {
+      const r = act(S, clean(S, raw), out);
+      results.push(r);
+      if (S.status !== "play" || S.out || r.status === "interrupted" || r.status === "blocked") break;
+      if (S.body.fatigue >= 99.5 && r.effect !== "sleep") { out.push({ type: "collapse", text: "Your legs fold. You sink down where you are and lose some time." }); results.push(act(S, clean(S, { effect: "sleep", minutes: 60, label: "Collapsed" }), out)); break; }
+    }
+    if (S.status === "play" && !S.out) { lookAround(S, env(S), out, 0.7); ended(S, out); }
+    return { from, to: S.min, minutes: S.min - from, results, events: out, stopped: results.some((r) => r.status === "interrupted") };
+  }
+
+  // ---- Judging a decision by average result, not by luck. Uses only what the player could know:
+  // the forecast they heard, today's conditions and the kind of ground they're on.
+  function fork(S, seed) {
+    const { w, log, decisions, seenTrue, seen, path, trail, fullPath, chat, ...rest } = S;
+    const c = structuredClone(rest);
+    return Object.assign(c, { w, log: [], decisions: [], seenTrue: {}, seen: {}, path: [[S.pos.x, S.pos.y], [S.pos.x, S.pos.y]], trail: [], sim: true, rng: seed, simDist: 0, belief: S.belief, sites: structuredClone(S.sites) });
+  }
+  function trial(S, actions, seed, horizon) {
+    const F = fork(S, seed), start = F.min, out = [];
+    let low = 100;
+    for (const a of actions) { act(F, clean(F, a), out); low = Math.min(low, scores(F).health); if (F.status !== "play") break; }
+    while (F.status === "play" && F.min < start + horizon) { // then behave sensibly: drink, sleep at night, rest
+      const e = env(F), night = e.phase === "night";
+      if ((F.body.water / F.body.mass) * 100 > 1.2 && F.water + F.raw > 0.2) act(F, clean(F, { effect: "drink", amount: 0.5, minutes: 5 }), out);
+      act(F, clean(F, night && F.body.sleepDebt > 3 ? { effect: "sleep", minutes: 60 } : { effect: "rest", minutes: 60, mets: 1.3 }), out);
+      low = Math.min(low, scores(F).health);
+    }
+    const st = site(F), s = scores(F), hope = Math.min(14, (F.simDist || 0) / 260) * (S.origin.who === "nobody" ? 1.1 : 0.7) + (st ? st.signal * 14 + (st.fire > 0 ? 3 : 0) : 0) * (S.origin.who === "nobody" ? 0.5 : 1);
+    const astray = Math.min(15, 6 * (F.simBlind || 0)); // hours walked in the dark: the likeliest way to end up more lost
+    return { value: F.status === "dead" ? 0 : 20 + 0.5 * s.health + 0.2 * low + hope - astray, low: F.status === "dead" ? 0 : low };
+  }
+  function judge(S, actions, n = 10) {
+    S.belief = { min: S.min, air: Weather.at(S.w, S.min, cellAt(S).elev, loc(S).baseElev) };
+    const horizon = Math.min(600, Math.max(120, S.endMin - S.min)), avg = (acts) => {
+      const r = Array.from({ length: n }, (_, i) => trial(S, acts, 1000 + i * 77, horizon));
+      return { value: r.reduce((m, x) => m + x.value, 0) / n, low: r.map((x) => x.low).sort((x, y) => x - y)[Math.floor(n * 0.1)] };
+    };
+    const alts = { rest: [{ effect: "rest", minutes: 60, mets: 1.3 }], shelter: [{ effect: "shelter", minutes: 90, mets: 5, quality: 3, done_steps: ["site", "frame", "cover", "ground"] }],
+      travel: [{ effect: "move", minutes: 90, mets: 5.3, direction: "downhill" }], signal: [{ effect: "signal", minutes: 40, mets: 4, quality: 3, done_steps: ["open_place", "contrast", "big"] }] };
+    const ign = S.items.find((i) => R.ITEMS[i.id]?.ignite && i.qty > 0);
+    if (ign && !(site(S)?.fire > 0)) alts.fire = [{ effect: "gather_wood", minutes: 40, mets: 4.5, quality: 2 }, { effect: "fire", minutes: 25, mets: 2.5, quality: 3, items: [ign.id], done_steps: ["ignition", "tinder", "kindling", "fuel_ready", "dry_base"] }];
+    const mine = avg(actions), others = Object.entries(alts).map(([k, v]) => ({ k, ...avg(v) })), top = others.slice().sort((a, b) => b.value - a.value)[0];
+    delete S.belief;
+    const gap = Math.max(0, top.value - mine.value), beaten = others.filter((o) => mine.value >= o.value - 1).length / others.length;
+    // Don't suggest the kind of thing they were already doing
+    const KIND = { move: "travel", shelter: "shelter", signal: "signal", fire: "fire", rest: "rest", wait: "rest", sleep: "rest" }, same = actions.some((a) => KIND[a?.effect] === top.k);
+    return { risk: Math.round(25 * clamp(1 - gap / 22, 0, 1)), options: Math.round(20 * beaten), margin: Math.round(15 * clamp((mine.low - 15) / 50, 0, 1)), better: gap > 5 && !same ? top.k : null };
+  }
+
+  // The most pressing real danger right now, for checking what the player noticed
+  function mainThreats(S) {
+    const s = scores(S), e = env(S), c = cover(S), t = [];
+    const add = (k, v) => t.push([k, v]);
+    add("cold", (100 - s.core) + Math.max(0, 8 - e.temp) * 3 * (1 - 0.5 * c.wind)); add("wetness", S.wet * 70 + (e.kind !== "none" ? 20 * (1 - c.rain) : 0) * (e.temp < 12 ? 1 : 0.3));
+    add("wind", Math.max(0, e.wind * e.cv.wind * (1 - c.wind) - 3) * 8); add("dehydration", 100 - s.water + (S.water + S.raw < 0.3 && !nearStream(S) ? 12 : 0)); add("exhaustion", (100 - s.fatigue) * 0.7);
+    add("darkness", e.phase !== "day" ? 25 : minutesToDark(S) < 120 ? 38 : 0); add("injury", (100 - s.injury) * 0.9); add("getting_lost", Math.min(30, S.err / 60)); add("not_being_found", 15); add("hunger", (100 - s.energy) * 0.4); add("heat", Math.max(0, e.temp - 26) * 6);
+    return t.sort((a, b) => b[1] - a[1]).slice(0, 3).filter((x, i) => i === 0 || x[1] > 18).map((x) => x[0]);
+  }
+  function minutesToDark(S) { const d = Math.floor(S.min / 1440), m = S.min - d * 1440, l = daylight(S, d); return l.sunset === null ? 0 : Math.max(0, l.sunset - m); }
+
+  // ---- Starting a run
+  function create({ seed, weather, origin, startCell, startMin, player = {}, locId = "rainier", land = null }) {
+    const S = { v: 2, seed, rng: seed | 0, loc: locId, land, w: weather, startMin, min: startMin, endMin: startMin + R.RUN_MIN, status: "play", cause: null, origin, player,
+      // Everyone starts healthy, fed, rested, dry and unhurt. Anything wrong with them later happened during the run
+      body: { mass: 70, core: 37, water: 0, kcal: 0, fatigue: 0, sleepDebt: 0, awake: Math.max(240, (startMin % 1440) - 390), blood: 0, injuries: [], sick: false, sickAt: 0 },
+      wet: 0.05, clo: origin.clo, shell: origin.shell, stuffed: 0, items: origin.items.map(([id, qty]) => ({ id, name: R.ITEMS[id].name, qty })), water: origin.water, raw: 0, forage: 0,
+      snow: origin.snow, pos: { x: 0, y: 0 }, believed: { x: 0, y: 0 }, err: 350, heading: 0, navQ: 0, navUntil: 0, sites: {}, progress: {}, seen: {}, seenTrue: {}, found: {}, tracks: {}, along: null, path: [], trail: [], walked: 0,
+      drank: 0, rawDrunk: 0, lit: 0, built: 0, signals: 0, log: [], decisions: [], tech: {} };
+    const p = center(S, startCell.r, startCell.c);
+    S.pos = { x: p.x + (rnd(S) - 0.5) * 180, y: p.y + (rnd(S) - 0.5) * 180 };
+    S.believed = { ...S.pos };
+    S.path = [[Math.round(S.pos.x), Math.round(S.pos.y)]]; S.trail = [[...S.path[0]]];
+    S.wet = origin.wet || 0;
+    S.search = planSearch(S);
+    lookAround(S, env(S), null, 0.7);
+    return S;
+  }
+
+  return { create, run, revive, reviveOdds, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
+})();

@@ -1,0 +1,73 @@
+// Survival!: what the player can see, hear and feel, in words. The panel and the AI both get their
+// facts from here, so neither can give away something the player hasn't discovered.
+const Senses = (() => {
+  const C8 = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+  const dirName = (dx, dy) => C8[Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) / 45) % 8];
+  const steps = (v, table) => table.find(([m]) => v >= m)[1];
+
+  function body(S) {
+    const s = Engine.scores(S), b = S.body, dry = (b.water / b.mass) * 100;
+    const core = b.core >= 38.5 ? "overheating, head pounding" : b.core >= 37.6 ? "uncomfortably hot" : b.core >= 36.5 ? (S.shiver > 0.8 ? "cold and shivering, but holding" : S.shiver > 0.15 ? "chilly" : "warm enough")
+      : b.core >= 36 ? "cold, shivering" : b.core >= 35 ? "shivering hard" : b.core >= 33 ? "shivering violently, clumsy" : b.core >= 31.5 ? "numb and slurring, shivering in waves" : "strangely calm, no longer shivering";
+    return {
+      core: { label: "Warmth", word: core, score: s.core },
+      water: { label: "Hydration", word: steps(-dry, [[-1, "fine"], [-2, "thirsty"], [-3, "very thirsty, dry mouth"], [-6, "headache, dark urine, weak"], [-99, "dizzy, barely able to walk"]]), score: s.water },
+      energy: { label: "Food energy", word: steps(-b.kcal, [[-900, "fed"], [-2500, "hungry"], [-6000, "very hungry"], [-12000, "weak with hunger"], [-1e9, "running on nothing"]]), score: s.energy },
+      fatigue: { label: "Stamina", word: steps(-b.fatigue, [[-20, "fresh"], [-40, "a little tired"], [-60, "tired"], [-85, "worn out"], [-101, "ready to drop"]]), score: s.fatigue },
+      sleep: { label: "Sleep", word: steps(-b.sleepDebt, [[-5, "awake"], [-8, "sleepy"], [-13, "fighting sleep"], [-99, "nodding off on your feet"]]), score: s.sleep },
+      injury: { label: "Injury", word: b.injuries.length ? [...b.injuries.reduce((m, w) => { const k = w.name + (w.treated ? " (treated)" : ""); return m.set(k, (m.get(k) || 0) + 1); }, new Map())].map(([k, n]) => k + (n > 1 ? ` × ${n}` : "")).join(", ") : "unhurt", score: s.injury },
+      mind: { label: "Thinking", word: steps(s.mind, [[85, "clear"], [65, "a bit slow"], [40, "foggy"], [0, "confused"]]), score: s.mind },
+    };
+  }
+
+  function weather(S) {
+    const e = Engine.env(S), w = e.wind * e.cv.wind, f = Story.F(e.temp);
+    const inches = Math.round(e.ground * 39.4);
+    return {
+      temp: f <= 10 ? "bitterly cold" : f <= 25 ? "well below freezing" : f <= 32 ? "just below freezing" : f <= 40 ? "raw, a little above freezing" : f <= 52 ? "cool" : f <= 68 ? "mild" : f <= 82 ? "warm" : "hot",
+      wind: w < 1 ? "still" : w < 3 ? "a light breeze" : w < 6 ? "a steady wind" : w < 10 ? "a strong wind" : "a punishing wind", gusty: e.gust * e.cv.wind > 9,
+      falling: e.kind === "none" ? "nothing falling" : (e.precip < 0.6 ? "light " : e.precip < 2.5 ? "steady " : "heavy ") + e.kind,
+      sky: e.phase === "night" && e.cloud < 60 ? (e.moonUp ? "broken cloud with moonlight" : "stars between clouds") : e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "solid low cloud",
+      seeing: e.vis < 400 ? "thick fog, a few steps of view" : e.vis < 2000 ? "misty, short views" : "clear air", change: e.trend < -2.5 ? "the air feels like worse weather is coming" : e.trend > 2.5 ? "it seems to be clearing" : "no obvious change",
+      light: e.light > 0.6 ? "good light" : e.light > 0.35 ? "dim light" : e.light > 0.12 ? "very little light" : "near darkness", phase: e.phase, snow: inches < 1 ? "no snow on the ground" : `about ${inches} inches of snow`,
+      feels: e.temp, chill: Story.F(Weather.feels(e.temp, w)),
+    };
+  }
+
+  // The weather in a word or two, for the panel: what's falling comes first, then fog, then cloud
+  function headline(S) {
+    const e = Engine.env(S), w = weather(S), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), sky = e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "overcast";
+    const fog = e.vis < 400 ? "thick fog" : e.vis < 2000 ? "mist" : "", hard = e.precip < 0.6 ? "light " : e.precip < 2.5 ? "" : "heavy ", fall = e.kind === "none" ? "" : e.kind === "snow" && blizzard(S) ? "blizzard" : hard + { rain: "rain", snow: "snow", sleet: "sleet" }[e.kind];
+    const main = fall || fog || sky, rest = [fall && fog, main !== sky && sky, w.temp].filter(Boolean);
+    return { main: cap(main), rest: cap(rest.join(", ")) };
+  }
+  // NWS: a blizzard is snow with wind of 35 mph (15.6 m/s) and sight under a quarter mile
+  const blizzard = (S) => { const e = Engine.env(S); return e.wind * e.cv.wind >= 15.6 && e.vis < 400; };
+
+  // Everything the AI is allowed to know about the moment
+  function perceive(S) {
+    const e = Engine.env(S), c = Engine.cellAt(S), nb = Engine.neighbors(S, c.r, c.c), know = Engine.oriented(S, e), lm = Engine.landmarkAt(S, c), st = Engine.site(S), cv = Engine.cover(S), w = weather(S), b = body(S);
+    const lo = nb.reduce((m, n) => (n.elev < m.elev ? n : m)), hi = nb.reduce((m, n) => (n.elev > m.elev ? n : m));
+    const way = (n) => (know ? dirName(n.c - c.c, n.r - c.r) : null), grade = (hi.elev - lo.elev) / 500;
+    const far = Object.entries(S.found).filter(([id]) => id !== lm?.id).map(([id, p]) => {
+      const L = Engine.loc(S).landmarks.find((l) => l.id === id), d = Math.hypot(p.x - S.believed.x, p.y - S.believed.y);
+      return { id, name: L.name, rough_direction: know ? dirName(p.x - S.believed.x, p.y - S.believed.y) : "unsure", rough_distance_miles: +(d / 1609).toFixed(1) };
+    });
+    const tk = Engine.trackAt(S, c), T = tk && Rules.TRACK[tk], L0 = Engine.loc(S), runs = tk ? Engine.trackWays(S, c.i).map((x) => { const dr = Math.floor(x.end / L0.n) - c.r, dc = (x.end % L0.n) - c.c; return `${x.elev > c.elev + 15 ? "uphill" : x.elev < c.elev - 15 ? "downhill" : "along the level"}${know ? " to the " + dirName(dc, dr) : ""}`; }) : [];
+    const track = tk ? `${e.ground > 0.08 ? T.snowy : T.name}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
+    const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S);
+    return {
+      conscious: !S.out, time: { day: d + 1 - Math.floor(S.startMin / 1440), clock: Story.clock(S.min), hours_since_start: Math.round((S.min - S.startMin) / 60), part: w.phase, sunset_in_minutes: w.phase === "day" ? Math.round(left) : null },
+      weather: { temperature: w.temp, wind: w.wind + (w.gusty ? ", gusting" : ""), falling: w.falling, sky: w.sky, view: w.seeing, light: w.light, trend: w.change },
+      place: { ground_cover: Engine.loc(S).cover_names?.[c.cover] || e.cv.name, slope: grade > 0.45 ? "very steep" : grade > 0.22 ? "steep" : grade > 0.1 ? "sloping" : "gentle", snow: w.snow, downhill_is: way(lo) || "clear from the slope", uphill_is: way(hi) || "clear from the slope",
+        creek: c.stream ? "a creek runs right here" : Engine.nearStream(S) ? "you can hear running water close by" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },
+      knows_compass_directions: know, remembered_landmarks: far, sense_of_position: S.err < 200 ? "fairly sure where they are" : S.err < 700 ? "only a rough idea" : "badly lost",
+      camp_here: { shelter: cv.rain > 0.7 ? "a solid shelter" : cv.rain > 0.4 ? "a rough shelter" : cv.wind > 0.2 ? "a little cover" : "none", bed: cv.ground > 0.5 ? "a thick dry bed" : cv.ground > 0.2 ? "a thin layer" : "bare ground",
+        fire: st?.fire > 0 ? `burning, about ${Engine.span(Engine.burnMins(st, st.fuel))} of wood on it` : "none", spare_wood: st?.wood > 5 ? `about ${Engine.span(Engine.burnMins(st, st.wood))} of burning` : "none", ground_signal: st?.signal > 0.5 ? "big and clear" : st?.signal > 0.1 ? "weak" : "none" },
+      body: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.word])), clothes: S.wet > 0.6 ? "soaked" : S.wet > 0.35 ? "wet" : S.wet > 0.15 ? "damp" : "dry",
+      carrying: S.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty })), safe_water_liters: +S.water.toFixed(1), untreated_water_liters: +S.raw.toFixed(1), foraged_food: S.forage > 0,
+      materials_nearby: Rules.MATERIALS.filter((m) => Engine.available(S, m)), searchers_close_now: S.search.window ? (S.search.window.kind === "air" ? "a helicopter can be heard" : "distant shouts or whistles") : null,
+    };
+  }
+  return { body, weather, headline, perceive, dirName };
+})();

@@ -1,0 +1,140 @@
+// Turns sampled elevations into a location file: works out where water would
+// flow, adds real trails, roads, creeks and land cover from fetch-map.mjs, and places the landmarks.
+// Usage: node build-location.mjs <rainier|stevens|adirondacks|whiteface> <terrain.json> <map.json> <out.js>
+import fs from "node:fs";
+const t = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const map = JSON.parse(fs.readFileSync(process.argv[4], "utf8"));
+const N = t.n, E = t.elev, id = (r, c) => r * N + c;
+const nb = (i) => {
+  const r = Math.floor(i / N), c = i % N, o = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++)
+    if ((dr || dc) && r + dr >= 0 && r + dr < N && c + dc >= 0 && c + dc < N) o.push(id(r + dr, c + dc));
+  return o;
+};
+// What's particular to each area. Landmarks marked real come from OpenStreetMap, under plain names.
+const PLACES = {
+  rainier: {
+    label: "Rainier foothills", variable: "LOC_RAINIER", head: { id: "rainier", name: "Rainier foothills, Washington" }, baseElev: 1000, rock: 1500, alpine: 1500, creek: 12, road: "the valley highway",
+    plowed: (w) => w.kind === "secondary" || (w.kind === "residential" && !/Forest/.test(w.name)),
+    landmarks: [
+      { id: "lookout", r: 28, c: 19, name: "an old fire lookout", seen: 3000, note: "Shuttered and locked, high on bare rock. The porch blocks some wind.", shelter: { wind: 0.4, rain: 0.5, ground: 0.4, sun: 0.6 } },
+      { id: "falls1", r: 25, c: 23, name: "a tall waterfall", seen: 600, note: "You can hear it well before you see it.", falls: true },
+      { id: "falls2", r: 23, c: 19, name: "a narrow waterfall", seen: 500, note: "You can hear it well before you see it.", falls: true },
+      { id: "lot1", r: 36, c: 22, name: "a snowed-in trailhead", seen: 300, note: "Empty. No cars, and no tracks in or out." },
+      { id: "lot2", r: 19, c: 10, name: "an empty trailhead", seen: 300, note: "Empty. No cars, and no tracks in or out." },
+      { id: "lot3", r: 23, c: 24, name: "a small trailhead clearing", seen: 300, note: "Empty. No cars, and no tracks in or out." },
+      { id: "gate1", r: 15, c: 18, name: "a locked road gate", seen: 220, note: "Nobody has been through it lately." },
+      { id: "gate2", r: 31, c: 3, name: "a steel road gate", seen: 220, note: "Nobody has been through it lately." },
+    ],
+  },
+  stevens: {
+    label: "Stevens Pass", variable: "LOC_STEVENS", head: { id: "stevens", name: "Stevens Pass backcountry, Washington" }, baseElev: 1250, rock: 1750, alpine: 1700, creek: 12, road: "the pass highway",
+    plowed: (w) => w.kind === "trunk",
+    landmarks: [
+      { id: "site", r: 44, c: 26, name: "the footings of an old lookout", seen: 1200, note: "Only the corner stones are left." },
+      { id: "ruins", r: 7, c: 9, name: "an old concrete snowshed", seen: 400, note: "Part of a railway that closed long ago. The roof still keeps off the snow.", shelter: { wind: 0.5, rain: 0.8, ground: 0.2, sun: 0.7 } },
+    ],
+  },
+  whiteface: {
+    label: "Whiteface", variable: "LOC_WHITEFACE", head: { id: "whiteface", name: "Whiteface Mountain backcountry, New York" }, baseElev: 650, rock: 1230, alpine: 1200, creek: 8, road: "a plowed town road",
+    plowed: (w) => /primary|secondary|tertiary|residential|unclassified/.test(w.kind) && w.name && !/Veterans Memorial/.test(w.name), // the summit road closes for the winter
+    landmarks: [
+      { id: "leanto0", r: 58, c: 10, name: "an old log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto1", r: 47, c: 43, name: "a log lean-to by a brook", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+    ],
+  },
+  adirondacks: {
+    label: "Adirondacks", variable: "LOC_ADIRONDACKS", head: { id: "adirondacks", name: "Adirondack backcountry, New York" }, baseElev: 650, rock: 1230, alpine: 1200, creek: 8, road: "a plowed county road",
+    plowed: (w) => /Upper Works|Tahawus/.test(w.name) && !/service|track|path/.test(w.kind),
+    landmarks: [
+      { id: "leanto0", r: 33, c: 55, name: "an old log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto1", r: 28, c: 57, name: "a log lean-to by the trail", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto2", r: 19, c: 41, name: "a mossy log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto3", r: 1, c: 50, name: "a low log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto4", r: 19, c: 32, name: "a log lean-to near water", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto5", r: 29, c: 14, name: "a weathered log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto6", r: 35, c: 7, name: "a log lean-to under tall trees", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto7", r: 4, c: 19, name: "a dark log lean-to", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto8", r: 1, c: 15, name: "a log lean-to on a rise", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto9", r: 38, c: 40, name: "a log lean-to with a stone fire ring", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto10", r: 36, c: 52, name: "a log lean-to by a lake", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto11", r: 5, c: 23, name: "a pair of log lean-tos", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "leanto12", r: 26, c: 25, name: "a log lean-to at a bend in the trail", seen: 250, note: "Three log walls and a sound roof, open on one side. No supplies.", wears: "a half-collapsed lean-to", shelter: { wind: 0.6, rain: 0.8, ground: 0.4, sun: 0.7 } },
+      { id: "falls", r: 35, c: 8, name: "a long cascade", seen: 600, note: "You can hear it well before you see it.", falls: true },
+    ],
+  },
+};
+const P = PLACES[process.argv[2]], { landmarks } = P;
+// Priority flood from the edges: every square learns which neighbor it drains to
+const down = new Array(N * N).fill(-1), done = new Array(N * N).fill(false), order = [];
+let open = [];
+for (let i = 0; i < N * N; i++) {
+  const r = Math.floor(i / N), c = i % N;
+  if (!r || !c || r === N - 1 || c === N - 1) { open.push([E[i], i]); done[i] = true; }
+}
+while (open.length) {
+  open.sort((a, b) => b[0] - a[0]);
+  const [h, i] = open.pop();
+  order.push(i);
+  for (const j of nb(i)) if (!done[j]) { done[j] = true; down[j] = i; open.push([Math.max(h, E[j]), j]); }
+}
+const acc = new Array(N * N).fill(1);
+for (let k = order.length - 1; k >= 0; k--) if (down[order[k]] >= 0) acc[down[order[k]]] += acc[order[k]];
+// The squares a real line passes through, in order. Lines are in meters from the northwest corner.
+const squares = (pts) => {
+  const o = [];
+  for (let k = 1; k < pts.length; k++) { const [a, b] = [pts[k - 1], pts[k]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 20)); for (let j = 0; j <= n; j++) { const c = Math.floor((a[0] + ((b[0] - a[0]) * j) / n) / t.cell), r = Math.floor((a[1] + ((b[1] - a[1]) * j) / n) / t.cell), i = r >= 0 && c >= 0 && r < N && c < N ? id(r, c) : -1; if (o.at(-1) !== i) o.push(i); } }
+  return o;
+};
+// A square has a creek if enough land drains through it, or a mapped creek runs there and the slopes agree
+const mapped = new Array(N * N).fill(0);
+for (const w of map.ways) if (/river|stream/.test(w.kind)) for (const i of squares(w.pts)) if (i >= 0) mapped[i] = Math.max(mapped[i], w.kind === "river" ? 2 : 1);
+const stream = acc.map((a, i) => (a >= 90 || (mapped[i] === 2 && a >= 40) ? 2 : a >= 30 || (mapped[i] && a >= P.creek) ? 1 : 0));
+for (let k = order.length - 1; k >= 0; k--) { const i = order[k]; if (stream[i] && down[i] >= 0) stream[down[i]] = Math.max(stream[down[i]], stream[i]); }
+
+// Real roads and trails, as links between neighboring squares: p plowed, l logging or woods road, t trail
+const links = new Map(), RANK = { t: 1, l: 2, p: 3 };
+for (const w of map.ways) {
+  if (/river|stream/.test(w.kind)) continue;
+  const kind = P.plowed(w) ? "p" : /path|footway|bridleway|pedestrian|steps/.test(w.kind) ? "t" : "l", q = squares(w.pts);
+  for (let k = 1; k < q.length; k++) if (q[k] >= 0 && q[k - 1] >= 0) { const key = Math.min(q[k], q[k - 1]) + "," + Math.max(q[k], q[k - 1]); if (nb(q[k]).includes(q[k - 1]) && !(RANK[links.get(key)] >= RANK[kind])) links.set(key, kind); }
+}
+const tracks = [...links].map(([k, v]) => [...k.split(",").map(Number), v]);
+const roads = [{ id: "road", name: P.road, cells: [...new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)))].map((i) => [Math.floor(i / N), i % N]) }];
+
+// Ground cover, from the USGS National Land Cover Database: F thick forest, f open forest, h bare hardwoods, m meadow,
+// c brush or old clearcut, w swamp or bog, l lakeshore, r bare rock and scree. Satellites can't tell thick forest from open, so that part is made up.
+const h2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const smooth = (x, y) => {
+  const x0 = Math.floor(x), y0 = Math.floor(y), u = x - x0, v = y - y0;
+  return (h2(x0, y0) * (1 - u) + h2(x0 + 1, y0) * u) * (1 - v) + (h2(x0, y0 + 1) * (1 - u) + h2(x0 + 1, y0 + 1) * u) * v;
+};
+const cover = [];
+for (let i = 0; i < N * N; i++) {
+  const r = Math.floor(i / N), c = i % N;
+  const steep = Math.max(...nb(i).map((j) => Math.abs(E[j] - E[i])));
+  const n = smooth(c / 3.2 + 7, r / 3.2 + 3);
+  const k = map.cover[i], part = (...x) => x.reduce((m, y) => m + (k[y] || 0), 0) / 64;
+  cover.push(part(11) > 0.4 ? "l" : (E[i] > P.rock && steep > 110) || steep > 210 || part(31) > 0.4 ? "r" : part(90, 95) > 0.35 ? "w" : part(71, 81, 82) > 0.4 ? "m" : part(52) > 0.35 ? "c" : E[i] > P.alpine ? "f"
+    : part(41) > 0.5 ? "h" : part(43) + part(41) > 0.45 ? "f" : n > 0.66 ? "f" : "F");
+}
+const rows = (a, w) => Array.from({ length: N }, (_, r) => a.slice(r * N, r * N + N).map((x) => String(x).padStart(w)).join(w > 1 ? "," : ""));
+const out = `// Survival!: the ${P.label} location. Made by tools/build-location.mjs; edit that, not this.
+// Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
+// Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
+// Names are left out and some landmarks are invented, so this is no use as a real map. ${N} x ${N} squares of 250 m, row 0 in the north.
+const ${P.variable} = ${JSON.stringify({ ...P.head, lat: t.lat0, lon: t.lon0, n: N, cell: t.cell, baseElev: P.baseElev, canopySnowM: 0.45 }).slice(0, -1)},
+"elev":[
+${rows(E, 4).join(",\n")}
+],
+"cover":${JSON.stringify(rows(cover, 1), null, 0).replace(/","/g, '",\n"')},
+"stream":${JSON.stringify(rows(stream, 1), null, 0).replace(/","/g, '",\n"')},
+"down":${JSON.stringify(down)},
+"roads":${JSON.stringify(roads)},
+"tracks":${JSON.stringify(tracks).replace(/\],\[/g, "],[")},
+"landmarks":${JSON.stringify(landmarks, null, 1)}
+};
+`;
+fs.writeFileSync(process.argv[5], out);
+const on = new Array(N * N).fill(""); for (const [a, b, k] of tracks) for (const i of [a, b]) if (!(RANK[on[i]] >= RANK[k])) on[i] = k;
+for (let r = 0; r < N; r++) console.log(String(r).padStart(2), Array.from({ length: N }, (_, c) => { const i = id(r, c); return (landmarks.some((q) => q.r === r && q.c === c) ? "*" : stream[i] ? "~" : cover[i] === "F" ? "." : cover[i]) + ({ p: "=", l: "#", t: ":" }[on[i]] || " "); }).join(""));
