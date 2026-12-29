@@ -135,6 +135,7 @@ None of them reviewed or endorsed this game.
 - Trails, roads, water and shelters © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The `location-` files are built from it and are shared under the same license.
 - Land cover from the USGS National Land Cover Database 2021 (public domain).
 - Campfire sound: "Fireplace crackling", recorded by Joshua Chivers.
+- Creek sound: "Heavy creek water ambience", by Jam FX.
 - Typefaces: Share Tech Mono by Carrois Type Design, and DSEG14 Classic by keshikan, both under the SIL Open Font License 1.1 (`fonts-LICENSE.txt`).
 - `anthropic.min.js` is Anthropic's TypeScript SDK, under the Apache License 2.0 (`anthropic-LICENSE.txt`).
 
@@ -145,7 +146,7 @@ None of them reviewed or endorsed this game.
 - Two areas, with 52 real places for stories and four pieces of real terrain. Each run has a new place, a new starting point and changed land.
 - A guide to each area before you start, and an opening story on its own screen.
 - Real trails, logging roads, lakes, land cover and shelters.
-- Wind, rain and creek sounds, a recorded campfire, and cues for what you do. The **Sound** button turns them off.
+- Wind and rain sounds, a recorded campfire, a recorded creek that gets louder as you near it, and cues for what you do. The **Sound** button turns them off.
 - Free-text play with Claude as referee and storyteller, and a new origin story each run.
 - Real past weather, calculated daylight and moonlight, and a map you fill in.
 - A digital-display look, with a live picture of the sky and gauges for daylight, light and wind.
@@ -167,7 +168,7 @@ None of them reviewed or endorsed this game.
 - `weather-saved-v1.0.js` (Mount Rainier) and the other `weather-saved-` files: weather for offline play
 - `story-v1.0.js`, `senses-v1.0.js`: origin stories, built-in text, and what the player can perceive
 - `map-v1.0.js`, `sky-v1.0.js`, `sfx-v1.0.js`: the map, the sky picture and the sounds
-- `fire-loop-v1.0.js`: the campfire recording, packed so it plays from disk
+- `fire-loop-v1.0.js`, `creek-loop-v1.0.js`: the campfire and creek recordings, packed so they play from disk
 - `sounds/`: the original recordings
 - `anthropic.min.js`: Anthropic's SDK
 - `tools/`: tests, and the scripts that built the land, saved the weather and bundled the SDK

@@ -30,6 +30,13 @@ const Engine = (() => {
         o.push({ r: r + dr, c: c + dc, i: (r + dr) * L.n + c + dc, elev: L.elev[(r + dr) * L.n + c + dc], stream: +L.stream[r + dr][c + dc], lake: L.cover[r + dr][c + dc] === "l", d: Math.hypot(dr, dc) * L.cell });
     return o;
   }
+  // Meters to the nearest square with a creek in it: 0 in one, Infinity when none is within earshot
+  const EARSHOT = 500; // tuning
+  function creekDist(S, p = S.pos) {
+    const L = loc(S), k = L.cell, c = cellAt(S, p), far = Math.ceil(EARSHOT / k); let best = Infinity;
+    for (let r = Math.max(0, c.r - far); r <= Math.min(L.n - 1, c.r + far); r++) for (let q = Math.max(0, c.c - far); q <= Math.min(L.n - 1, c.c + far); q++) if (+L.stream[r][q]) best = Math.min(best, Math.hypot(Math.max(q * k - p.x, 0, p.x - (q + 1) * k), Math.max(r * k - p.y, 0, p.y - (r + 1) * k)));
+    return best < EARSHOT ? best : Infinity;
+  }
   const nearStream = (S) => { const c = cellAt(S); return c.stream > 0 || neighbors(S, c.r, c.c).some((n) => n.d === loc(S).cell && (n.stream > 0 || n.lake)) || c.cover === "l"; };
   const roadAt = (S, c) => loc(S).roads.find((w) => w.cells.some(([r, k]) => r === c.r && k === c.c));
   const landmarkAt = (S, c = cellAt(S)) => loc(S).landmarks.find((l) => l.r === c.r && l.c === c.c);
@@ -714,5 +721,5 @@ const Engine = (() => {
     return S;
   }
 
-  return { create, run, revive, reviveOdds, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
+  return { create, run, revive, reviveOdds, creekDist, EARSHOT, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
 })();

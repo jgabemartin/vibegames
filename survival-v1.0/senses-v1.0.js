@@ -55,12 +55,12 @@ const Senses = (() => {
     });
     const tk = Engine.trackAt(S, c), T = tk && Rules.TRACK[tk], L0 = Engine.loc(S), runs = tk ? Engine.trackWays(S, c.i).map((x) => { const dr = Math.floor(x.end / L0.n) - c.r, dc = (x.end % L0.n) - c.c; return `${x.elev > c.elev + 15 ? "uphill" : x.elev < c.elev - 15 ? "downhill" : "along the level"}${know ? " to the " + dirName(dc, dr) : ""}`; }) : [];
     const track = tk ? `${e.ground > 0.08 ? T.snowy : T.name}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
-    const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S);
+    const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S), water = Engine.creekDist(S);
     return {
       conscious: !S.out, time: { day: d + 1 - Math.floor(S.startMin / 1440), clock: Story.clock(S.min), hours_since_start: Math.round((S.min - S.startMin) / 60), part: w.phase, sunset_in_minutes: w.phase === "day" ? Math.round(left) : null },
       weather: { temperature: w.temp, wind: w.wind + (w.gusty ? ", gusting" : ""), falling: w.falling, sky: w.sky, view: w.seeing, light: w.light, trend: w.change },
       place: { ground_cover: Engine.loc(S).cover_names?.[c.cover] || e.cv.name, slope: grade > 0.45 ? "very steep" : grade > 0.22 ? "steep" : grade > 0.1 ? "sloping" : "gentle", snow: w.snow, downhill_is: way(lo) || "clear from the slope", uphill_is: way(hi) || "clear from the slope",
-        creek: c.stream ? "a creek runs right here" : Engine.nearStream(S) ? "you can hear running water close by" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },
+        creek: c.stream ? "a creek runs right here" : water < 250 && Engine.nearStream(S) ? "you can hear running water close by" : Engine.nearStream(S) ? "no running water, but a lake or pond is close by" : water < 350 ? "faint running water, some way off" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },
       knows_compass_directions: know, remembered_landmarks: far, sense_of_position: S.err < 200 ? "fairly sure where they are" : S.err < 700 ? "only a rough idea" : "badly lost",
       camp_here: { shelter: cv.rain > 0.7 ? "a solid shelter" : cv.rain > 0.4 ? "a rough shelter" : cv.wind > 0.2 ? "a little cover" : "none", bed: cv.ground > 0.5 ? "a thick dry bed" : cv.ground > 0.2 ? "a thin layer" : "bare ground",
         fire: st?.fire > 0 ? `burning, about ${Engine.span(Engine.burnMins(st, st.fuel))} of wood on it` : "none", spare_wood: st?.wood > 5 ? `about ${Engine.span(Engine.burnMins(st, st.wood))} of burning` : "none", ground_signal: st?.signal > 0.5 ? "big and clear" : st?.signal > 0.1 ? "weak" : "none" },
