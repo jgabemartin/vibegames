@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src data:; connect-src https://api.anthropic.com https://api.open-meteo.com https://previous-runs-api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#17211d">
+<title>Survival! v1.0</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts-v1.0.css">
+<link rel="stylesheet" href="style-v1.0.css">
+</head>
+<body>
+  <header id="top">
+    <h1>Survival! <small><b id="brand"></b> v1.0</small></h1>
+    <nav>
+      <button id="b-sound" type="button">Sound: on</button>
+      <button id="b-settings" type="button">Settings</button>
+      <button id="b-new" type="button">New run</button>
+    </nav>
+  </header>
+
+  <div id="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="chat" aria-selected="true">Story</button>
+    <button type="button" role="tab" data-tab="panel" aria-selected="false">Status</button>
+    <button type="button" role="tab" data-tab="map" aria-selected="false">Map</button>
+  </div>
+
+  <main id="game" data-tab="chat">
+    <section id="panel" aria-label="Your condition">
+      <div id="clock"><p><b id="left"></b><span>hours left</span></p><span id="now"></span></div>
+      <h2>Conditions</h2><canvas id="sky" class="sky" width="120" height="54" role="img"></canvas><p id="skysay"><b></b><span></span></p><div id="gauges"></div>
+      <h2>Your body</h2><div id="body"></div>
+      <h2>Around you</h2><dl id="around"></dl>
+      <h2>Camp here</h2><dl id="camp"></dl>
+      <h2>Your pack</h2><ul id="pack"></ul>
+    </section>
+    <section id="chat" aria-label="Story">
+      <div id="log" aria-live="polite"></div>
+      <div id="choices" hidden></div>
+      <form id="say">
+        <textarea id="text" rows="2" maxlength="1200" placeholder="What do you do?" aria-label="What do you do?"></textarea>
+        <button id="send" type="submit">Do it</button>
+      </form>
+      <p id="hint">Try anything, in your own words. Saying why helps your decision score.</p>
+    </section>
+    <section id="map" aria-label="Map">
+      <canvas id="mapc" role="img" aria-label="Map of what you have seen so far"></canvas>
+      <p id="mapnote"></p>
+    </section>
+  </main>
+
+  <dialog id="start">
+    <form id="f-start" method="dialog">
+      <h2 id="start-title" tabindex="-1" autofocus>Survival!</h2>
+      <button id="resume" type="button" hidden>Continue your last run</button>
+      <div id="step-area">
+        <div class="areas">
+          <button type="button" class="area" data-area="pnw"><canvas aria-hidden="true"></canvas><b></b></button>
+          <button type="button" class="area" data-area="adirondacks"><canvas aria-hidden="true"></canvas><b></b></button>
+        </div>
+      </div>
+      <div id="step-setup" hidden>
+      <canvas id="about-pic" class="ridge" aria-hidden="true"></canvas>
+      <p class="lead" id="lead"></p>
+      <div id="about"></div>
+      <details id="opts"><summary>Your character and difficulty</summary>
+      <div class="two">
+        <label>Your name <input id="p-name" maxlength="24" autocomplete="off" placeholder="Optional"></label>
+        <label>Outdoor experience
+          <select id="p-exp"><option value="new to the outdoors">New to the outdoors</option><option value="an occasional hiker" selected>Occasional hiker</option><option value="very experienced outdoors">Very experienced</option></select></label>
+        <label>Difficulty
+          <select id="p-dif"><option value="easy">Easy: better gear, kinder weather</option><option value="normal" selected>Normal</option><option value="hard">Hard: less gear, worse weather</option></select></label>
+        <label>Weather
+          <select id="p-wx"><option value="recent">Real, last two weeks</option><option value="saved">Real, saved with the game</option></select></label>
+      </div>
+      </details>
+      <details id="keybox"><summary>Claude, your storyteller<span id="keysay"></span></summary>
+        <p>The full game needs your own Anthropic API key, which bills your Anthropic account. A Claude subscription doesn't include one. Create a separate key with a low spending limit at console.anthropic.com.</p>
+        <div class="two">
+          <label>API key <input id="p-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."></label>
+          <label>Model <select id="p-model"></select></label>
+        </div>
+        <label class="check"><input id="p-remember" type="checkbox"> Remember the key on this device</label>
+        <p class="fine">Otherwise it's forgotten when you close this tab. Your key and what you type go only to Anthropic. Leave out private details. If you remember it, other pages on this same website could read it.</p>
+        <button id="forget" type="button" class="quiet">Forget the key</button>
+      </details>
+      <p id="start-msg" role="status"></p>
+      <div class="row"><button id="go" type="submit">Start</button><button id="practice" type="button" class="quiet">Practice without AI</button><button id="back" type="button" class="quiet">Change location</button></div>
+      </div>
+      <p class="fine" id="credits">This is a game, not a survival guide. Don't use it to plan a trip. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Trails and roads © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+    </form>
+  </dialog>
+
+  <dialog id="intro" aria-labelledby="intro-place">
+    <canvas id="intro-pic" class="ridge" aria-hidden="true"></canvas>
+    <div id="intro-page">
+      <h2 id="intro-place" tabindex="-1"></h2>
+      <p id="intro-when"></p>
+      <div id="intro-text" aria-live="polite"></div>
+      <button id="intro-go" type="button" hidden>Continue</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+      <label>API key <input id="s-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a new key to change it"></label>
+      <label class="check"><input id="s-remember" type="checkbox"> Remember the key on this device</label>
+      <label>Model <select id="s-model"></select></label>
+      <p id="usage" class="fine"></p>
+      <div class="row"><button id="s-save" type="button">Save</button><button id="s-forget" type="button" class="quiet">Forget the key</button><button value="x" class="quiet">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="debrief"><div id="deb"></div></dialog>
+
+  <script src="anthropic.min.js"></script>
+  <script src="location-rainier-v1.0.js"></script>
+  <script src="location-stevens-v1.0.js"></script>
+  <script src="location-adirondacks-v1.0.js"></script>
+  <script src="location-whiteface-v1.0.js"></script>
+  <script src="weather-saved-v1.0.js"></script>
+  <script src="weather-saved-stevens-v1.0.js"></script>
+  <script src="weather-saved-adirondacks-v1.0.js"></script>
+  <script src="weather-saved-whiteface-v1.0.js"></script>
+  <script src="locations-v1.0.js"></script>
+  <script src="spots-v1.0.js"></script>
+  <script src="weather-v1.0.js"></script>
+  <script src="astronomy-v1.0.js"></script>
+  <script src="land-v1.0.js"></script>
+  <script src="rules-v1.0.js"></script>
+  <script src="engine-v1.0.js"></script>
+  <script src="story-v1.0.js"></script>
+  <script src="senses-v1.0.js"></script>
+  <script src="ai-v1.0.js"></script>
+  <script src="map-v1.0.js"></script>
+  <script src="sky-v1.0.js"></script>
+  <script src="sfx-v1.0.js"></script>
+  <script src="game-v1.0.js"></script>
+</body>
+</html>

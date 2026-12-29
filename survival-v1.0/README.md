@@ -1,0 +1,178 @@
+# Survival! v1.0
+
+You're lost in the backcountry, in the Pacific Northwest or the Adirondacks, with only what you carried in. You have 72 hours to reach help or stay alive until someone finds you. Type anything you want to try. Claude, an AI, works out what you're attempting and tells the story, and a separate rules engine decides what happens to you. The weather is real: a stretch from the last two weeks.
+
+**This is a game, not a survival guide.** Don't use it to plan a trip or make a medical decision.
+
+## How to play
+
+1. Download [vibegames-main.zip](https://github.com/jgabemartin/vibegames/archive/refs/heads/main.zip), or click the green **Code** button on the repo page, then **Download ZIP**.
+2. Unzip it.
+3. Open the `survival-v1.0` folder and double-click `index.html`.
+
+The full game needs an internet connection and your own Anthropic API key. **Practice without AI** needs neither: you play with buttons, and if the weather service can't be reached the game uses weather saved with it.
+
+### Getting a key
+
+1. Sign in at [console.anthropic.com](https://console.anthropic.com). This is separate from a Claude subscription, which doesn't include API use.
+2. Add a little credit and set a low monthly spending limit.
+3. Create a key just for this game and paste it on the start screen.
+
+You pay Anthropic for what you use. These are estimates, not measurements. The debrief shows what your own session cost.
+
+| Model | Estimated cost of a full run |
+|---|---|
+| Claude Opus 5.6 (default) | about $1.50 |
+| Claude Sonnet 5.6 | about $0.75 |
+| Claude Haiku 5.5 | under $0.10 |
+
+### Your key and your privacy
+
+- The key goes only to Anthropic. It's forgotten when you close the tab unless you tick **Remember the key on this device**.
+- If you do tick it, the key is stored in your browser, where other pages on the same website could read it. Don't tick it on a shared computer.
+- What you type goes to Anthropic so Claude can respond. Leave out private details.
+- The weather service gets the location of the area you picked, never yours.
+- Your run is saved in your browser, so you can close the page and pick it up later.
+
+## Starting a run
+
+1. **Pick an area.** Each card shows its real skyline.
+2. **Read about it.** The next card covers the terrain, the weather and what can kill you there. Your name, difficulty and API key are here too. Click **Start**.
+3. **Read your story.** It has the screen to itself: where you were going, how you got lost and who will miss you, then a list of what's in your pack and the **KEY INFORMATION**: which way a plowed road lies.
+4. **Click Continue and decide.** Play begins with your first choice: stay and wait, or hike out.
+
+Your story is set in a real place: a peak, river, wilderness or mountain range in the Cascades of Washington or the Adirondacks of New York. There are 26 in each area, and a place won't come up again for at least 19 runs there.
+
+You play on real terrain from the same range, not a map of the exact place named. There are four pieces of it:
+
+| Area | Terrain from | What it's like |
+|---|---|---|
+| Pacific Northwest | Southwest of Mount Rainier. 10 km (6 miles) across | Wet snow, steep creeks, big timber and a maze of old logging roads |
+| Pacific Northwest | South of Stevens Pass. 15 km (9 miles) across | Higher and snowier: rocky ridges, small lakes, long creek valleys |
+| Adirondacks | South of Saranac Lake. 15 km (9 miles) across | Hard cold, bogs and lakes, thick spruce, a few long trails and log lean-tos |
+| Adirondacks | Around Whiteface Mountain. 15 km (9 miles) across | Hardwood slopes, spruce higher up, brooks and beaver ponds |
+
+The recent weather is for the place named in your story. Weather saved with the game is for the terrain.
+
+### Every run is different
+
+- You always start healthy, fed, rested, dry and unhurt.
+- You start somewhere new each time, off any trail and a hard walk from a plowed road. The game remembers your last 12 starts on each piece of terrain and keeps at least 1 km (0.6 miles) away from them when it can.
+- The land changes too: clearings, blowdown, thick and open forest, washed-out stretches of trail, the state of the lean-tos, odd landmarks and the depth of the snow.
+- The mountains, water, main trail routes and plowed roads are real and stay the same.
+
+### Trails and roads
+
+- Trails and old logging roads are easier walking than the woods, and they help you keep your bearings. You can follow one onward, uphill, downhill or by compass direction.
+- You have to notice one first. Snow and darkness hide trails, and you can lose one you're on.
+- **Only a plowed road counts as reaching help.** Nobody drives the logging roads in winter, and many just end.
+
+## Your backpack
+
+Every run starts with a water bottle, a small compass, a book of matches and a Swiss Army knife. Your trip and the difficulty decide your snacks, water and any extras. Matches run out, and they don't make up for wet wood or a poor method.
+
+## Playing well
+
+- **Say what you do in your own words.** "Follow the creek down for an hour, then look for a flat spot" works.
+- **Explain the hard jobs.** For a fire, a shelter, a signal, first aid and the like, the game asks how you'll do it. Your method sets your chance of success. Plain wording counts the same as fancy wording.
+- **Say why.** Naming the danger you're worried about, or the supplies you're weighing, helps your decision score.
+- **Fires need you.** While you're awake beside one, you feed it from your woodpile. If you sleep or walk away, it burns only what's already on it, so feed it first.
+- **Things take time.** Every action moves the clock, and daylight is short in winter.
+- **Your first decision: stay and wait, or hike out.** You're always told roughly which way a plowed road lies, and who will miss you and when. Pick a button or answer in your own words. Choosing takes no time, and you can change your mind.
+- There's no phone service.
+
+### If you pass out
+
+If your warmth, water or blood falls critically low, you black out instead of dying on the spot. You live through a near-death experience, and then get a chance to come round.
+
+- **Hold on to something.** Type a thought or an effort, or pick a button. It shapes the story, not the odds.
+- **The odds come from your body and your camp.** Shelter and a fire help. Wet clothes and night hurt.
+- **The first blackout gives you two chances, and later ones give one.** Each blackout is harder to wake from. If your last chance fails, the run ends.
+- **Waking buys time, not safety.** Fix whatever knocked you out, or it will happen again.
+- **Time keeps passing.** Searchers can still find you while you're out.
+
+### The screen
+
+- **Conditions:** the weather in a word or two (such as Clear, Light rain or Heavy snow), with a picture of the light, sun or moon, cloud, wind, fog, rain and snow as you'd see them now, with gauges for daylight, light and wind.
+- **Status panel:** the hours left, the day and the time, how you feel, what's around you, your camp and your pack. Your exact body temperature stays hidden until the end.
+- **Story:** what happens, and where you type.
+- **Map:** fills in as you see the land, farther from high ground in clear weather. It shows where you *think* you are. The circle shows how unsure you are.
+
+On a phone, these are three tabs: Story, Status and Map.
+
+### Scoring
+
+| Part | Points |
+|---|---|
+| Decision quality | 40 |
+| Objective: found, or reached a road | 30 |
+| Condition at the end | 30 |
+
+Decision quality is judged on what you could have known at the time, not on luck. For each big decision the game plays out your choice and several others and compares the average results. The debrief shows your best and riskiest decisions, what your technique was missing, the real dates of the weather and the true map.
+
+## What's real and what isn't
+
+- **Weather:** real hourly records from [Open-Meteo](https://open-meteo.com/). The forecast you remember is the real one from the day before, mistakes included.
+- **Sun and moon:** calculated for the terrain and date, using NOAA's method for the sun.
+- **Land:** real elevations in all four pieces of terrain. Trails, logging roads, lakes, lean-tos, trailheads and the fire lookout come from OpenStreetMap, and forest type comes from USGS satellite maps. Creeks are worked out from the slopes and checked against mapped ones.
+- **Not a real map:** everything is rounded to 250 m squares, the map shows no names, and some landmarks are invented (such as the cabins, boulders and hollow trees). The opening story names a real place, but the land, and the way to the road, aren't that place's. Never use it to find your way.
+- **Passing out:** the chances of waking are made up for play. In real life, people this cold, dry or hurt often don't wake without help.
+- **Near-death experiences:** what you see is drawn at random, using how often people report each part in published studies. Peace, leaving the body, a bright light and altered time are the most common. About 1 in 7 turns frightening. Most people who come close to death report nothing like this, and the game doesn't claim to know what these experiences are.
+- **Body:** simplified models. Some limits come from the sources below; others were chosen to play well. `rules-v1.0.js` says which is which.
+
+Sources: Wilderness Medical Society guidelines on hypothermia (2019) and heat illness (2024), American College of Sports Medicine on fluid replacement (2007), U.S. Army Survival Manual FM 21-76, the 2024 Adult Compendium of Physical Activities, Williamson and Feyer on sleep loss (2000), and the hemorrhage classes in StatPearls.
+
+For passing out: [Charland-Verville and others, 2014](https://www.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2014.00203/full) and [Martial and others, 2017](https://www.frontiersin.org/journals/human-neuroscience/articles/10.3389/fnhum.2017.00311/full) on what near-death experiences contain and in what order, [Cassol and others, 2019](https://orbi.uliege.be/handle/2268/238260) on frightening ones, and [Rothschild and Schneider, 1995](https://pubmed.ncbi.nlm.nih.gov/7632602/) on undressing in extreme cold.
+
+None of them reviewed or endorsed this game.
+
+## Credits
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for non-commercial use, so this game must stay free.
+- Elevations from the Copernicus DEM, through Open-Meteo.
+- Trails, roads, water and shelters © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The `location-` files are built from it and are shared under the same license.
+- Land cover from the USGS National Land Cover Database 2021 (public domain).
+- Typefaces: Share Tech Mono by Carrois Type Design, and DSEG14 Classic by keshikan, both under the SIL Open Font License 1.1 (`fonts-LICENSE.txt`).
+- `anthropic.min.js` is Anthropic's TypeScript SDK, under the Apache License 2.0 (`anthropic-LICENSE.txt`).
+
+## Change log
+
+### 1.0: First release
+
+- Two areas, with 52 real places for stories and four pieces of real terrain. Each run has a new place, a new starting point and changed land.
+- A guide to each area before you start, and an opening story on its own screen.
+- Real trails, logging roads, lakes, land cover and shelters.
+- Wind, rain, creek and fire sounds, plus cues for what you do. The **Sound** button turns them off.
+- Free-text play with Claude as referee and storyteller, and a new origin story each run.
+- Real past weather, calculated daylight and moonlight, and a map you fill in.
+- A digital-display look, with a live picture of the sky and gauges for daylight, light and wind.
+- Passing out, near-death experiences and a chance to come round.
+- Decision scoring, a debrief and a practice mode.
+
+## Files
+
+- `index.html`, `style-v1.0.css`, `fonts-v1.0.css`: layout, styling and typefaces
+- `game-v1.0.js`: screens, turns, saving, practice buttons and the debrief
+- `ai-v1.0.js`: the referee and storyteller instructions, and calls to Claude
+- `engine-v1.0.js`: the simulation: dice, time, body, travel, searchers and decision scoring
+- `rules-v1.0.js`: every limit and technique checklist, with sources
+- `astronomy-v1.0.js`, `weather-v1.0.js`: sun and moon, and past weather
+- `locations-v1.0.js`: the areas, their text and the settings for each piece of terrain
+- `spots-v1.0.js`: the real places stories are set in
+- `land-v1.0.js`: makes each run's own version of an area
+- `location-rainier-v1.0.js`, `location-stevens-v1.0.js`, `location-adirondacks-v1.0.js` (Saranac Lake), `location-whiteface-v1.0.js`: the land
+- `weather-saved-v1.0.js` (Mount Rainier) and the other `weather-saved-` files: weather for offline play
+- `story-v1.0.js`, `senses-v1.0.js`: origin stories, built-in text, and what the player can perceive
+- `map-v1.0.js`, `sky-v1.0.js`, `sfx-v1.0.js`: the map, the sky picture and the sounds
+- `anthropic.min.js`: Anthropic's SDK
+- `tools/`: tests, and the scripts that built the land, saved the weather and bundled the SDK
+
+For a new version, rename the folder and the `-v1.0` files, then update `VERSION` in the game file, the links, `<title>` and heading in `index.html`, the file names in `tools/`, the folder name under "How to play", the change log and the main README.
+
+### Tests
+
+These need [Node.js](https://nodejs.org/).
+
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `rulings`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
+- `node tools/test-referee.mjs`: sends 48 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
