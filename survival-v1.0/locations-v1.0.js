@@ -21,15 +21,15 @@ const LOCATIONS = {
     place: "Whiteface Mountain", state: "New York",
     tz: "America/New_York", saved: typeof WEATHER_SAVED_WHITEFACE === "undefined" ? [] : WEATHER_SAVED_WHITEFACE,
     startSnow: { 11: 0.15, 12: 0.4, 1: 0.45, 2: 0.5, 3: 0.45, 4: 0.2 }, // tuning. Roads ring these woods, so runs start deep inside
-    start: { easy: [2800, 5200], normal: [4300, 7500], hard: [4800, 9000] }, names: { hunt: "a late-season deer hunt" }, cover_names: { c: "blowdown, a tangle of fallen trees" },
+    ringed: true, start: { easy: [2800, 5200], normal: [4300, 7500], hard: [4800, 9000] }, names: { hunt: "a late-season deer hunt" }, cover_names: { c: "blowdown, a tangle of fallen trees" },
   }),
 };
 const AREAS = {
   pnw: {
     name: "Pacific Northwest", places: ["rainier", "stevens"], intro: "The Cascade Range of Washington.",
     terrain: "Steep valleys, cliffs and deep creek gullies under big fir and hemlock. Old logging roads run everywhere, and many of them just end.",
-    weather: "Wet and quick to change. From fall to spring it hovers near freezing, so rain turns to heavy, soaking snow as you climb. Low cloud can hide everything for days.",
-    risks: ["Wet cold: soaked clothes near freezing drain your heat fast.", "Bad footing: cliffs, slick logs and steep creek banks.", "Losing your bearings in cloud and thick timber.", "Deep, heavy snow that wears you out."],
+    weather: "Wet and quick to change. From fall to spring it hovers near freezing, so rain turns to heavy, soaking snow as you climb. Low clouds can hide everything for days.",
+    risks: ["Wet cold: soaked clothes near freezing drain your heat fast.", "Bad footing: cliffs, slick logs and steep creek banks.", "Losing your bearings in fog and thick timber.", "Deep, heavy snow that wears you out."],
   },
   adirondacks: {
     name: "Adirondacks", places: ["adirondacks", "whiteface"], intro: "The mountains of northern New York.",

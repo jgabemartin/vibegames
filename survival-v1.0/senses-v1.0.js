@@ -27,7 +27,7 @@ const Senses = (() => {
       temp: f <= 10 ? "bitterly cold" : f <= 25 ? "well below freezing" : f <= 32 ? "just below freezing" : f <= 40 ? "raw, a little above freezing" : f <= 52 ? "cool" : f <= 68 ? "mild" : f <= 82 ? "warm" : "hot",
       wind: w < 1 ? "still" : w < 3 ? "a light breeze" : w < 6 ? "a steady wind" : w < 10 ? "a strong wind" : "a punishing wind", gusty: e.gust * e.cv.wind > 9,
       falling: e.kind === "none" ? "nothing falling" : (e.precip < 0.6 ? "light " : e.precip < 2.5 ? "steady " : "heavy ") + e.kind,
-      sky: e.phase === "night" && e.cloud < 60 ? (e.moonUp ? "broken cloud with moonlight" : "stars between clouds") : e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "solid low cloud",
+      sky: e.phase === "night" && e.cloud < 60 ? (e.moonUp ? "broken clouds with moonlight" : "stars between clouds") : e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "low, solid clouds",
       seeing: e.vis < 400 ? "thick fog, a few steps of view" : e.vis < 2000 ? "misty, short views" : "clear air", change: e.trend < -2.5 ? "the air feels like worse weather is coming" : e.trend > 2.5 ? "it seems to be clearing" : "no obvious change",
       light: e.light > 0.6 ? "good light" : e.light > 0.35 ? "dim light" : e.light > 0.12 ? "very little light" : "near darkness", phase: e.phase, snow: inches < 1 ? "no snow on the ground" : `about ${inches} inches of snow`,
       feels: e.temp, chill: Story.F(Weather.feels(e.temp, w)),

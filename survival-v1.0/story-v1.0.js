@@ -4,37 +4,62 @@ const Story = (() => {
   const ACTIVITIES = [
     { id: "hike", name: "a day hike", clo: 1.7, shell: 0.55, maxSnow: 0.5, always: [], maybe: ["paper_map", "sit_pad", "spare_socks", "headlamp", "whistle"] },
     { id: "snowshoe", name: "a snowshoe trip", clo: 2, shell: 0.6, minSnow: 0.3, always: ["snowshoes"], maybe: ["sit_pad", "headlamp", "foil_blanket", "metal_bottle"] },
-    { id: "snowmobile", name: "a snowmobile ride", clo: 2.4, shell: 0.7, minSnow: 0.3, always: [], maybe: ["tow_strap", "flare", "lighter", "bright_vest", "headlamp"] },
+    { id: "snowmobile", name: "a snowmobile ride", clo: 2.4, shell: 0.7, minSnow: 0.3, open: true, always: [], maybe: ["tow_strap", "flare", "lighter", "bright_vest", "headlamp"] },
     { id: "ski", name: "a ski tour", clo: 1.9, shell: 0.7, minSnow: 0.3, always: ["skis"], maybe: ["foil_blanket", "headlamp", "metal_bottle", "whistle"] },
     { id: "hunt", name: "a late-season elk hunt", clo: 2.2, shell: 0.5, months: [10, 11, 12], always: ["bright_vest"], maybe: ["rope", "lighter", "garbage_bag", "ferro_rod"] },
     { id: "mushroom", name: "a mushroom-picking trip", clo: 1.5, shell: 0.45, maxSnow: 0.15, always: ["basket"], maybe: ["bandana", "garbage_bag", "lighter", "paper_map"] },
+    { id: "xcski", name: "a cross-country ski trip", clo: 1.7, shell: 0.6, minSnow: 0.2, always: ["xc_skis"], maybe: ["spare_socks", "headlamp", "sit_pad", "foil_blanket", "paper_map"] },
+    { id: "bike", name: "a mountain bike ride", snowy: "a winter mountain bike ride", clo: 1.7, shell: 0.6, maxSnow: 0.5, open: true, always: ["bike_tool"], maybe: ["inner_tube", "headlamp", "bright_vest", "lighter"] },
+    { id: "board", name: "a backcountry snowboard trip", clo: 2, shell: 0.7, minSnow: 0.35, always: ["splitboard"], maybe: ["foil_blanket", "headlamp", "whistle", "bright_vest"] },
+    { id: "climb", name: "a peak climb", snowy: "a winter peak climb", clo: 2, shell: 0.65, always: ["microspikes"], maybe: ["headlamp", "foil_blanket", "paper_map", "rope", "spare_socks"] },
+    { id: "bird", name: "a birdwatching trip", clo: 1.9, shell: 0.5, always: ["binoculars"], maybe: ["sit_pad", "bandana", "paper_map", "spare_socks", "headlamp"] },
+    { id: "run", name: "a long trail run", clo: 1.4, shell: 0.55, maxSnow: 0.15, always: [], maybe: ["headlamp", "foil_blanket", "whistle", "bright_vest"] },
+    { id: "icefish", name: "an ice-fishing trip", clo: 2.3, shell: 0.6, minSnow: 0.15, area: "adirondacks", months: [12, 1, 2, 3], always: ["fishing_line"], maybe: ["lighter", "sit_pad", "headlamp", "rope", "garbage_bag"] },
+    { id: "tree", name: "a trip to cut a Christmas tree", clo: 1.9, shell: 0.5, area: "pnw", months: [11, 12], open: true, always: ["hand_saw", "rope"], maybe: ["lighter", "bright_vest", "headlamp", "tow_strap"] },
     { id: "photo", name: "a photography outing", clo: 1.8, shell: 0.5, always: ["camera"], maybe: ["headlamp", "garbage_bag", "spare_socks", "sit_pad", "lighter"] },
   ];
+  // How they got lost. group: only when others were along. wx: only when that morning's real weather fits. only: trips it suits.
+  const SLOPES = ["ski", "board", "climb", "snowshoe", "hike"], LOOKING = ["photo", "bird", "mushroom", "tree", "hunt"], RIDES = ["snowmobile", "bike"]; // rides have their own reasons, since the machine has to be left behind
   const LOST = {
-    fog: "lost sight of the group when cloud dropped over the slope", turn: "took a wrong turn at an unmarked fork and kept going too long", dusk: "followed what looked like a trail until it faded out",
-    help: "went looking for a companion who had fallen behind, and lost the track", fall: "slid down a long snowy bank, unhurt, and couldn't climb back up", breakdown: "had the snowmobile bog down and die in deep snow, then walked away from it in the wrong direction",
+    fog: { text: "lost sight of the group when the clouds dropped over the slope", group: true, wx: "clouds" }, clouds: { text: "lost the trail when the clouds came down and hid every landmark", wx: "clouds" }, squall: { text: "got caught in a burst of heavy snow that covered the tracks back", wx: "snow" },
+    help: { text: "went looking for a companion who had fallen behind, and lost the track", group: true }, ahead: { text: "went on ahead of the others and missed the place where they turned off", group: true }, split: { text: "split up from the others to look for the trail, and couldn't find them again", group: true },
+    turn: { text: "took a wrong turn at an unmarked fork and kept going too long" }, dusk: { text: "followed what looked like a trail until it faded out" }, blazes: { text: "trusted a line of old trail markers that led nowhere" },
+    shortcut: { text: "tried a shortcut between two trails and never came out on the second one" }, blowdown: { text: "worked around a long tangle of fallen trees and couldn't find the trail on the other side" }, creek: { text: "crossed a creek to get past a bad stretch, and couldn't find the trail on the far side" },
+    washout: { text: "came to a place where the trail had slid away, went around it, and never picked it up again" }, dropped: { text: "went back for something dropped along the trail and took the wrong fork" },
+    fall: { text: "slid down a long snowy bank, unhurt, and couldn't climb back up", snow: 0.15 }, tracks: { text: "followed someone else's tracks, which ended in the middle of nowhere", snow: 0.05 },
+    ridge: { text: "came down the wrong side of a ridge and didn't notice until the bottom", only: SLOPES }, animal: { text: "followed fresh animal tracks away from the trail and lost the way back", only: ["photo", "bird", "hunt", "snowshoe"] },
+    absorbed: { text: "drifted from one good spot to the next, then looked up with no idea which way was back", only: LOOKING },
+    breakdown: { text: "had the snowmobile bog down and die in deep snow, then walked away from it in the wrong direction", only: ["snowmobile"] }, gas: { text: "ran the snowmobile out of gas on a loop that was longer than it looked, and set off on foot the wrong way", only: ["snowmobile"] }, buried: { text: "got the snowmobile stuck in a creek bed, went for help on foot, and lost the way", only: ["snowmobile"] },
+    chain: { text: "broke the bike's chain far from anywhere, left it, and tried to walk out a shorter way", only: ["bike"] }, flat: { text: "ruined a wheel on a hidden rock, left the bike, and lost the trail on the walk out", only: ["bike"] }, deep: { text: "left the bike where the snow got too deep to ride, went on by foot, and couldn't find the way back to it", snow: 0.1, only: ["bike"] },
   };
+  const lost = (o) => LOST[o.how].text;
+  // Why they went, and how the telling begins: small things that make each opening its own
+  const WHY_GO = ["it was the first free day in weeks", "a friend had talked about this place for years", "they wanted one quiet day in the woods", "they were keeping a promise to themselves to get outside more", "they had been here once as a child and wanted to see it again", "it was their birthday, and this was the present they wanted", "they were trying out new gear", "they were training for something bigger in the spring", "they had seen one photo of this place and couldn't let it go", "a hard week at work made the woods look good", "it was a yearly tradition", "they had canceled this trip twice already and weren't going to do it again"];
+  const ANGLES = ["Begin at the moment they admit to themselves that they're lost, then go back to the morning.", "Begin with one ordinary detail of the drive or the trailhead this morning.", "Begin with a sound, or with the lack of one.", "Begin with the exact mistake, told plainly.", "Begin with what they were enjoying just before it went wrong.", "Begin with something someone said to them before they left.", "Begin with their own tracks, or the ground at their feet.", "Begin with the plan for the day, and when they were supposed to be back."];
   const WHO = {
     partner: "They were with other people, who will have noticed by now that they're missing.", tonight: "Someone at home expects a call tonight.",
     two_days: "They told people they'd be out for a couple of days, so nobody is expecting them yet.", nobody: "They didn't tell anyone where they were going.",
   };
-  const PHONE = ["left in the car", "dead: the cold drained the battery", "showing no service, then dead within the hour", "lost somewhere on the way down"];
+  const PHONE = ["left in the car", "dead, because the cold drained the battery", "showing no service, then dead within the hour", "lost somewhere on the way down"];
   const ALWAYS = ["water_bottle", "compass", "matches", "swiss_knife"]; // in every backpack
 
-  function origin(r, w, player, difficulty, L = LOCATIONS.rainier, spot = {}) {
-    const pick = (a) => a[Math.floor(r() * a.length)], month = +w.start.slice(5, 7);
+  function origin(r, w, player, difficulty, L = LOCATIONS.rainier, spot = {}, past = {}) {
+    // fresh: picks one that hasn't come up in recent runs, when there is one
+    const pick = (a) => a[Math.floor(r() * a.length)], fresh = (key, a) => { const b = a.filter((x) => !past[key]?.includes(x)); return pick(b.length ? b : a); }, month = +w.start.slice(5, 7);
     const mean = w.temp.reduce((m, x) => m + x, 0) / w.temp.length;
     const snow = mean > 6 ? 0 : +((L.startSnow[month] || 0) * (0.75 + r() * 0.5)).toFixed(2);
-    const act = pick(ACTIVITIES.filter((a) => (a.id !== "snowmobile" || spot.sled) && (a.id !== "hunt" || !spot.park) && snow >= (a.minSnow || 0) && snow <= (a.maxSnow ?? 9) && (!a.months || a.months.includes(month))));
-    const how = pick(Object.keys(LOST).filter((k) => k !== "breakdown" || act.id === "snowmobile"));
-    const who = { easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty];
+    const suits = ACTIVITIES.filter((a) => (!a.open || spot.sled) && (a.id !== "hunt" || !spot.park) && (!a.area || a.area === L.area) && snow >= (a.minSnow || 0) && snow <= (a.maxSnow ?? 9) && (!a.months || a.months.includes(month)));
+    const actId = fresh("activity", suits.flatMap((a) => (a.open ? [a.id, a.id, a.id] : [a.id]))), act = ACTIVITIES.find((a) => a.id === actId); // rides fit few places, so they're likelier there
+    const who = pick({ easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty]);
+    const morning = (k) => w[k].slice(7, 14).reduce((m, x) => m + x, 0), wx = { clouds: morning("cloud") / 7 > 80, snow: morning("snow") > 0.3 };
+    const how = fresh("how", Object.keys(LOST).filter((k) => { const x = LOST[k]; return (x.only ? x.only.includes(act.id) : !RIDES.includes(act.id)) && (!x.group || who === "partner") && (!x.wx || wx[x.wx]) && snow >= (x.snow || 0); }).flatMap((k) => (LOST[k].wx ? [k, k] : [k])));
     const items = new Map(ALWAYS.map((i) => [i, 1])), snacks = ["granola_bar", "trail_mix", "jerky", "sandwich", "candy"];
     for (let i = 0, n = { easy: 3, normal: 2, hard: 1 }[difficulty]; i < n; i++) { const s = pick(snacks); items.set(s, (items.get(s) || 0) + 1); }
     act.always.forEach((i) => items.set(i, 1));
     const wild = act.maybe.concat("lighter", "foil_blanket", "whistle"), n = { easy: 2, normal: 1 + Math.floor(r() * 2), hard: Math.floor(r() * 2) }[difficulty];
     for (let i = 0; i < n * 3 && [...items.keys()].filter((k) => wild.includes(k)).length < n; i++) items.set(pick(wild), 1);
     const o = {
-      activity: act.id, activityName: L.names?.[act.id] || act.name, how, who: who[Math.floor(r() * who.length)], phone: pick(PHONE), snow,
+      activity: act.id, activityName: L.names?.[act.id] || (snow > 0.05 && act.snowy) || act.name, how, who, why: fresh("why", WHY_GO), angle: fresh("angle", ANGLES), phone: pick(PHONE), snow,
       clo: act.clo + { easy: 0.3, normal: 0.1, hard: -0.1 }[difficulty] + (mean < 2 ? 0.2 : mean > 10 ? -0.6 : 0), shell: act.shell,
       items: [...items], water: +(({ easy: 0.8, normal: 0.55, hard: 0.3 }[difficulty] + r() * 0.2).toFixed(2)), bright: items.has("bright_vest"),
     };
@@ -56,12 +81,12 @@ const Story = (() => {
   }
 
   // Look for a start that both a careful stayer and a steady walker can win at least sometimes
-  function newRun({ seed, weather, difficulty = "normal", player = {}, locId = "rainier", avoid = [], spot = null }) {
+  function newRun({ seed, weather, difficulty = "normal", player = {}, locId = "rainier", avoid = [], spot = null, past = {} }) {
     if (!spot) { const a = SPOTS[LOCATIONS[locId].area].filter((x) => x.land === locId); spot = a[Math.abs(seed) % a.length]; }
     let S, fair = false;
     for (let k = 0; k < 10 && !fair; k++) {
       const s0 = { rng: (seed + k * 7919) | 0 }, r = () => Engine.rnd(s0);
-      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot), st = Land.start(L, r, difficulty, avoid);
+      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot, past), st = Land.start(L, r, difficulty, avoid);
       o.hint = st.hints[Math.floor(r() * st.hints.length)]; // always, so hiking out is a real choice
       o.go = st.go;
       const l = Astronomy.day(L.lat, L.lon, weather.start, weather.offset), startMin = Math.round((l.sunset - 60 * (2.2 + r() * 1.8)) / 5) * 5;
@@ -79,10 +104,11 @@ const Story = (() => {
   // Ends every opening, whoever wrote the story above it, so the pack and the way out are always exact
   const facts = (S) => `In your pack:\n${pack(S).map((x) => "• " + x).join("\n")}\n\nKEY INFORMATION: ${S.origin.hint}`;
 
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), you = (t) => t.replace(/they had/g, "you had").replace(/they were/g, "you were").replace(/they /g, "you ").replace(/themselves/g, "yourself").replace(/their/g, "your");
   function opening(S) { // built-in version; the AI writes a fuller one
     const o = S.origin, L = spot(S), n = S.player.name ? S.player.name + ", you" : "You";
-    return `${n} left ${L.town}, ${L.state}, this morning on ${o.activityName}. ${L.about}\n\n` +
-      `Somewhere along the way you ${LOST[o.how]}. Now it's ${clock(S.min)}, and you're lost ${L.where}. Nothing around you looks familiar.\n\n` +
+    return `${n} left ${L.town}, ${L.state}, this morning on ${o.activityName}. ${o.why ? cap(you(o.why)) + ". " : ""}${L.about}\n\n` +
+      `Somewhere along the way you ${lost(o)}. Now it's ${clock(S.min)}, and you're lost ${L.where}. Nothing around you looks familiar.\n\n` +
       `Your phone was no help: ${o.phone}. ${WHO[o.who].replace(/They were/, "You were").replace(/they're/g, "you're").replace(/They told/, "You told").replace(/they'd/, "you'd").replace(/expecting them/, "expecting you").replace(/They didn't/, "You didn't").replace(/they were/, "you were")} ${forecast(S.w, S.startMin)}\n\n${facts(S)}`;
   }
 
@@ -126,7 +152,7 @@ const Story = (() => {
     rescued: "Voices. Hands under your shoulders, a light in your eyes, someone saying your name over and over.", dead: "You reach for it, and it's so far away. After a while you stop reaching.", timeout: "The dark goes on, and the hours go with it.",
   })[t.result];
 
-  return { ACTIVITIES, LOST, SEEN, FIRST, PLANS, vision, back, WHO, origin, newRun, opening, spot, pack, facts, forecast, narrate, WHY, clock, F };
+  return { ACTIVITIES, LOST, lost, SEEN, FIRST, PLANS, vision, back, WHO, origin, newRun, opening, spot, pack, facts, forecast, narrate, WHY, clock, F };
 })();
 
 // Two simple computer players, used to check that a run can be won and to balance the game

@@ -1,15 +1,15 @@
 // Survival!: the real wilderness places an opening story can be set in. Every new run draws one that hasn't been used lately.
 // The names, towns and coordinates were checked against OpenStreetMap; keep the facts to things that are well known.
 // Each is [name, where you're lost, town the trip set out from, one line about it, land, latitude, longitude, notes].
-// land: which mapped terrain from that range the run is played on. notes: "sled" allows snowmobiles, "park" rules out hunting.
+// land: which mapped terrain from that range the run is played on. notes: "sled" allows snowmobiles, bikes and tree cutting (not in wilderness areas or parks), "park" rules out hunting.
 const SPOTS = {
   pnw: [
     ["Glacier Peak", "in the forest below Glacier Peak", "Darrington", "Glacier Peak is a volcano so deep in the Cascades that few people ever see it up close.", "stevens", 48.112, -121.114],
-    ["Mount Baker", "in the forest on the lower slopes of Mount Baker", "Glacier", "Mount Baker is an ice-covered volcano close to the Canadian border, and one of the snowiest places on Earth.", "stevens", 48.777, -121.813],
+    ["Mount Baker", "in the forest on the lower slopes of Mount Baker", "Glacier", "Mount Baker is an ice-covered volcano close to the Canadian border, and one of the snowiest places on Earth.", "stevens", 48.777, -121.813, "sled"],
     ["Mount Shuksan", "in the valleys below Mount Shuksan, in the North Cascades", "Glacier", "Mount Shuksan is a jagged peak hung with glaciers, at the edge of North Cascades National Park.", "stevens", 48.831, -121.603, "park"],
     ["Cascade River", "above the Cascade River, in the North Cascades", "Marblemount", "The Cascade River runs down from the steep, icy heart of the North Cascades to the Skagit.", "stevens", 48.47, -121.2, "park"],
     ["Pasayten Wilderness", "in the Pasayten Wilderness", "Winthrop", "The Pasayten is a huge roadless stretch of the Cascades along the Canadian border.", "stevens", 48.85, -120.5],
-    ["Twisp River", "in the mountains above the Twisp River", "Twisp", "The Twisp River comes down the dry east side of the Cascades from a wall of sawtooth peaks.", "stevens", 48.42, -120.55],
+    ["Twisp River", "in the mountains above the Twisp River", "Twisp", "The Twisp River comes down the dry east side of the Cascades from a wall of sawtooth peaks.", "stevens", 48.42, -120.55, "sled"],
     ["Suiattle River", "in the valley of the Suiattle River", "Darrington", "The Suiattle is a fast river, gray with silt from the glaciers of Glacier Peak.", "stevens", 48.25, -121.2],
     ["Mount Pilchuck", "in the woods around Mount Pilchuck", "Granite Falls", "Mount Pilchuck stands at the western edge of the Cascades, where storms off the sea hit first.", "rainier", 48.058, -121.797],
     ["Mount Index", "in the forest below Mount Index", "Index", "Mount Index is a wall of dark, sharp towers above the Skykomish River.", "stevens", 47.775, -121.581],
@@ -23,12 +23,12 @@ const SPOTS = {
     ["Greenwater River", "in the forest above the Greenwater River", "Greenwater", "The Greenwater country is big timber and steep ridges northeast of Mount Rainier.", "rainier", 47.1, -121.5, "sled"],
     ["Mount Rainier", "in the steep forest southwest of Mount Rainier", "Ashford", "Mount Rainier is 14,410 feet high and carries glaciers all year.", "rainier", 46.7035, -121.9],
     ["Carbon River", "in the rain-soaked forest near the Carbon River", "Wilkeson", "The Carbon River runs from a glacier on the north side of Mount Rainier, through dripping, mossy forest.", "rainier", 46.98, -121.86, "park"],
-    ["Bumping River", "in the mountains above the Bumping River", "Naches", "The Bumping River starts at the crest of the Cascades, east of Mount Rainier.", "rainier", 46.87, -121.3],
+    ["Bumping River", "in the mountains above the Bumping River", "Naches", "The Bumping River starts at the crest of the Cascades, east of Mount Rainier.", "rainier", 46.87, -121.3, "sled"],
     ["Tatoosh Range", "below the Tatoosh Range", "Packwood", "The Tatoosh is a short, jagged range just south of Mount Rainier.", "rainier", 46.72, -121.7],
     ["Goat Rocks", "in the Goat Rocks Wilderness", "Packwood", "The Goat Rocks are what's left of an old volcano, worn down to sharp ridges.", "rainier", 46.5, -121.45],
     ["Cispus River", "in the forest above the Cispus River", "Randle", "The Cispus runs through deep forest between Mount Rainier, Mount Adams and Mount St. Helens.", "rainier", 46.44, -121.8, "sled"],
-    ["Mount St. Helens", "in the forest south of Mount St. Helens", "Cougar", "Mount St. Helens lost its top in the eruption of 1980. The woods on its south side were spared.", "rainier", 46.13, -122.19],
-    ["Mount Adams", "in the forest below Mount Adams", "Trout Lake", "Mount Adams is the second-highest mountain in Washington, and far quieter than Rainier.", "rainier", 46.12, -121.52],
+    ["Mount St. Helens", "in the forest south of Mount St. Helens", "Cougar", "Mount St. Helens lost its top in the eruption of 1980. The woods on its south side were spared.", "rainier", 46.13, -122.19, "sled"],
+    ["Mount Adams", "in the forest below Mount Adams", "Trout Lake", "Mount Adams is the second-highest mountain in Washington, and far quieter than Rainier.", "rainier", 46.12, -121.52, "sled"],
     ["Indian Heaven Wilderness", "in the Indian Heaven Wilderness", "Trout Lake", "Indian Heaven is a high, wooded plateau of old craters, ponds and meadows.", "rainier", 46.03, -121.77],
   ],
   adirondacks: [
@@ -41,7 +41,7 @@ const SPOTS = {
     ["Giant Mountain", "in the woods below Giant Mountain", "Keene Valley", "Giant is a broad, steep mountain, scarred by old rock slides.", "whiteface", 44.161, -73.72],
     ["Hurricane Mountain", "in the woods around Hurricane Mountain", "Keene", "Hurricane Mountain has a bare rock top with an old fire tower on it.", "whiteface", 44.235, -73.71],
     ["Jay Mountain", "in the Jay Mountain Wilderness", "Jay", "Jay Mountain is a long, open ridge of rock above hardwood forest.", "whiteface", 44.315, -73.67],
-    ["Lyon Mountain", "in the woods around Lyon Mountain", "Dannemora", "Lyon Mountain stands alone near the northern edge of the Adirondacks, above an old iron-mining town.", "whiteface", 44.705, -73.88],
+    ["Lyon Mountain", "in the woods around Lyon Mountain", "Dannemora", "Lyon Mountain stands alone near the northern edge of the Adirondacks, above an old iron-mining town.", "whiteface", 44.705, -73.88, "sled"],
     ["Debar Mountain", "in the woods around Debar Mountain", "Paul Smiths", "Debar Mountain is in the quiet northern Adirondacks, a country of ponds and low wooded hills.", "whiteface", 44.6, -74.21, "sled"],
     ["St. Regis Mountain", "in the woods west of St. Regis Mountain", "Paul Smiths", "St. Regis Mountain looks out over dozens of ponds linked by canoe carries.", "adirondacks", 44.41, -74.38],
     ["Raquette River", "in the woods above the Raquette River", "Tupper Lake", "The Raquette is a long, slow river winding through swamp and big timber.", "adirondacks", 44.17, -74.35],
@@ -50,14 +50,14 @@ const SPOTS = {
     ["Pigeon Lake Wilderness", "in the Pigeon Lake Wilderness", "Eagle Bay", "The Pigeon Lake Wilderness is low, wet country, thick with spruce and ponds.", "adirondacks", 43.87, -74.8],
     ["Ha-De-Ron-Dah Wilderness", "in the Ha-De-Ron-Dah Wilderness", "Old Forge", "Ha-De-Ron-Dah is low, rolling forest full of small ponds and beaver swamps.", "adirondacks", 43.75, -75.05],
     ["Moose River Plains", "in the Moose River Plains", "Inlet", "The Plains are wide, sandy flats ringed by wooded hills, and very cold on clear nights.", "adirondacks", 43.7, -74.67, "sled"],
-    ["Blue Mountain", "in the woods around Blue Mountain", "Blue Mountain Lake", "Blue Mountain is a steep, round-topped mountain with a fire tower, above a lake of the same name.", "whiteface", 43.873, -74.4],
-    ["Snowy Mountain", "in the woods below Snowy Mountain", "Indian Lake", "Snowy Mountain is the highest in the southern Adirondacks.", "whiteface", 43.7, -74.386],
+    ["Blue Mountain", "in the woods around Blue Mountain", "Blue Mountain Lake", "Blue Mountain is a steep, round-topped mountain with a fire tower, above a lake of the same name.", "whiteface", 43.873, -74.4, "sled"],
+    ["Snowy Mountain", "in the woods below Snowy Mountain", "Indian Lake", "Snowy Mountain is the highest in the southern Adirondacks.", "whiteface", 43.7, -74.386, "sled"],
     ["West Canada Lake Wilderness", "in the West Canada Lake Wilderness", "Speculator", "The West Canada Lakes lie in high, boggy country, a long way from anywhere.", "adirondacks", 43.58, -74.62],
     ["Silver Lake Wilderness", "in the Silver Lake Wilderness", "Wells", "The Silver Lake Wilderness is thick, low forest cut by brooks, and few people go there.", "adirondacks", 43.38, -74.4],
     ["Siamese Ponds Wilderness", "in the Siamese Ponds Wilderness", "North Creek", "The Siamese Ponds Wilderness is a wide roadless forest on the East Branch of the Sacandaga River.", "adirondacks", 43.63, -74.2],
     ["Hoffman Notch", "in the Hoffman Notch Wilderness", "Schroon Lake", "Hoffman Notch is a deep, narrow pass between two wooded ridges.", "whiteface", 43.9, -73.86],
     ["Pharaoh Mountain", "in the Pharaoh Lake Wilderness, near Pharaoh Mountain", "Schroon Lake", "Pharaoh Mountain is a rocky dome over a country of ponds and old pines.", "whiteface", 43.827, -73.66],
-    ["Crane Mountain", "in the woods around Crane Mountain", "Johnsburg", "Crane Mountain is a steep, cliff-sided mountain with a pond near its top.", "whiteface", 43.545, -73.97],
+    ["Crane Mountain", "in the woods around Crane Mountain", "Johnsburg", "Crane Mountain is a steep, cliff-sided mountain with a pond near its top.", "whiteface", 43.545, -73.97, "sled"],
   ],
 };
 for (const [area, list] of Object.entries(SPOTS)) SPOTS[area] = list.map(([name, where, town, about, land, lat, lon, note]) =>

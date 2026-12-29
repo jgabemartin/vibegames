@@ -57,6 +57,8 @@ The recent weather is for the place named in your story. Weather saved with the 
 ### Every run is different
 
 - You always start healthy, fed, rested, dry and unhurt.
+- The trip changes: hiking, snowshoeing, cross-country skiing, snowmobiling, mountain biking, ice fishing, birdwatching and more, to suit the place, season and snow. So does how you got lost, and why you went. The game remembers your last few stories and avoids repeating them.
+- Clouds or a snow squall can be the cause only if that morning's real weather had them.
 - You start somewhere new each time, off any trail and a hard walk from a plowed road. The game remembers your last 12 starts on each piece of terrain and keeps at least 1 km (0.6 miles) away from them when it can.
 - The land changes too: clearings, blowdown, thick and open forest, washed-out stretches of trail, the state of the lean-tos, odd landmarks and the depth of the snow.
 - The mountains, water, main trail routes and plowed roads are real and stay the same.

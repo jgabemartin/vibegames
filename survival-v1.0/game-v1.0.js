@@ -201,7 +201,7 @@
       <div class="score"><div class="big">${T.total}</div>${row("Decisions", T.decision, 40)}${row("Objective", T.objective, 30)}${row("Condition", T.condition, 30)}</div><p>${luck} Your decision quality was ${T.dq} out of 100.</p>
       <div class="cols"><div><h3>Your best decisions</h3><ul>${D.slice(0, 3).map(item).join("") || "<li>No big decisions to judge.</li>"}</ul></div><div><h3>Your riskiest decisions</h3><ul>${D.length > 3 ? D.slice(-3).reverse().map(item).join("") : "<li>Too few to compare.</li>"}</ul></div></div>
       <h3>The real map</h3><canvas id="truemap" role="img" aria-label="The true map with your actual route"></canvas><p class="fine">The solid line is where you walked. The dotted line is where you thought you were. Plowed roads are red, old logging roads solid brown, trails dashed. You covered ${(S.walked / 1609).toFixed(1)} miles.</p>
-      <div class="cols"><div><h3>What you couldn't see</h3><ul>${S.firstPlan ? `<li>You first chose to ${S.firstPlan === "stay" ? "stay and wait" : "hike out"}. ${S.origin.who === "nobody" ? "Nobody knew where you were, so hiking out usually gave better odds." : "Someone was going to miss you, so staying usually gave better odds."}</li>` : ""}<li>This was real weather from ${date(S.startMin)} to ${date(S.min)}: ${Story.F(Math.min(...cut(S.w.temp)))} to ${Story.F(Math.max(...cut(S.w.temp)))}°F, gusts to ${Math.round(Math.max(...cut(S.w.gust)) * 2.237)} mph, and ${(rain / 25.4).toFixed(1)} inches of rain or melted snow.</li>
+      <div class="cols"><div><h3>What you couldn't see</h3><ul>${S.firstPlan ? `<li>You first chose to ${S.firstPlan === "stay" ? "stay and wait" : "hike out"}. ${S.origin.who === "nobody" ? "Nobody knew where you were, so hiking out usually gave better odds." : Engine.loc(S).ringed ? "Someone was going to miss you, but roads ring these woods, so staying and hiking out gave about the same odds." : "Someone was going to miss you, so staying usually gave better odds."}</li>` : ""}<li>This was real weather from ${date(S.startMin)} to ${date(S.min)}: ${Story.F(Math.min(...cut(S.w.temp)))} to ${Story.F(Math.max(...cut(S.w.temp)))}°F, gusts to ${Math.round(Math.max(...cut(S.w.gust)) * 2.237)} mph, and ${(rain / 25.4).toFixed(1)} inches of rain or melted snow.</li>
         <li>Your lowest body temperature was ${(S.coreLow * 1.8 + 32).toFixed(1)}°F.</li><li>${q.alarm === null ? "Nobody ever reported you missing." : q.alarm > S.min ? "Nobody had reported you missing yet." : `You were reported missing after about ${Math.round((q.alarm - S.startMin) / 60)} hours. Searchers went out ${heard} time${heard === 1 ? "" : "s"}.`}</li>
         ${(S.faints || []).map((f) => `<li>You passed out on ${at(f).replace("Day", "day")}, from ${f.cause}. ${f.woke ? `You came round about ${f.woke - f.min} minutes later.` : T.won ? "You were still out when they found you." : "You didn't come round."}</li>`).join("")}
         ${S.rawDrunk > 0.1 ? "<li>You drank untreated water. Most stomach bugs take days to show, so in a 72-hour emergency drinking it can be the right call.</li>" : ""}</ul></div>
@@ -215,6 +215,8 @@
   // ---- Starting
   // Where the last runs in each area began, so the next one starts somewhere else
   function been(id, cell) { let all = {}; try { all = JSON.parse(store("survivalStarts")) || {}; } catch (e) { /* unreadable: start over */ } const a = Array.isArray(all[id]) ? all[id] : []; if (cell) { all[id] = [[cell.r, cell.c], ...a].slice(0, 12); store("survivalStarts", JSON.stringify(all)); } return a; }
+  // What the last few stories used, so the next one is a different trip, gone wrong a different way. With an origin, notes it
+  function told(o) { let p = {}; try { p = JSON.parse(store("survivalStories")) || {}; } catch (e) { /* unreadable: start over */ } for (const [k, n] of [["activity", 5], ["how", 8], ["why", 8], ["angle", 5]]) { p[k] = Array.isArray(p[k]) ? p[k] : []; if (o) p[k] = [o[k], ...p[k]].slice(0, n); } if (o) store("survivalStories", JSON.stringify(p)); return p; }
   async function begin(practice) {
     const msg = $("start-msg"), dif = $("p-dif").value, k = $("p-key").value.trim();
     if (!practice && !mock) { if (k) AI.setKey(k, $("p-remember").checked); if (!AI.key()) { $("keybox").open = true; msg.textContent = "Paste an API key, or choose Practice without AI."; $("p-key").focus(); return; } AI.setModel($("p-model").value); }
@@ -227,8 +229,8 @@
       if (!w) { const a = L.saved.slice().sort((x, y) => Weather.challenge(x) - Weather.challenge(y)); w = a[mock ? 2 : { easy: 0, normal: 1, hard: 2 }[dif] + Math.floor(Math.random() * 2)]; }
       msg.textContent = "Losing the trail...";
       await new Promise((ok) => setTimeout(ok, 30));
-      S = Story.newRun({ seed, weather: w, locId: id, spot, avoid: been(id), difficulty: dif, player: { name: $("p-name").value.trim().replace(/[<>{}]/g, ""), experience: $("p-exp").value } });
-      if (!mock) { been(id, Engine.cellAt(S)); spots(spot); }
+      S = Story.newRun({ seed, weather: w, locId: id, spot, past: mock ? {} : told(), avoid: been(id), difficulty: dif, player: { name: $("p-name").value.trim().replace(/[<>{}]/g, ""), experience: $("p-exp").value } });
+      if (!mock) { been(id, Engine.cellAt(S)); spots(spot); told(S.origin); }
       S.chat = []; S.practice = practice; S.version = VERSION; exchange = [];
       $("log").textContent = ""; $("p-key").value = ""; msg.textContent = ""; lock(true); show(); openIntro(); $("start").close(); Sfx.begin();
       const st = stream("story", $("intro-text"));
@@ -307,6 +309,9 @@
   $("text").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("say").requestSubmit(); } };
   $("b-new").onclick = () => { if (!busy) openStart(); };
   $("b-sound").onclick = () => { Sfx.init(); Sfx.toggle(); if (S) Sfx.scene(S); soundLabel(); if (!Sfx.isMuted()) Sfx.notice(); };
+  // Any tap or key lets the sound play or brings it back. Phones count a touch only when the finger lifts, so listen for that too
+  for (const ev of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(ev, () => Sfx.init(), true);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && S) Sfx.init(); });
   function soundLabel() { $("b-sound").textContent = Sfx.isMuted() ? "Sound: off" : "Sound: on"; }
   soundLabel();
   $("b-settings").onclick = () => { const u = AI.usage; $("usage").textContent = u.calls ? `This session: ${u.calls} AI calls, about $${u.cost.toFixed(3)}, averaging ${(u.ms.reduce((a, b) => a + b, 0) / u.ms.length / 1000).toFixed(1)} seconds each.` : "No AI calls yet this session."; $("s-remember").checked = AI.remembered(); $("s-model").value = AI.model(); $("settings").showModal(); };
