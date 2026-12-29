@@ -106,6 +106,8 @@ const Rules = (() => {
     headlamp: { name: "headlamp", light: 0.45, signal: 0.25 }, bandana: { name: "bandana", cloth: true }, first_aid_kit: { name: "tiny first-aid kit", aid: true }, garbage_bag: { name: "large garbage bag", rain: 0.45, clo: 0.15 },
     rope: { name: "20 feet of cord", cord: true }, spare_socks: { name: "dry spare socks", clo: 0.08 }, bright_vest: { name: "bright orange vest", signal: 0.25 }, camera: { name: "camera with flash", signal: 0.15 }, basket: { name: "mushroom basket" },
     snowshoes: { name: "snowshoes", snow: 0.6 }, skis: { name: "touring skis", snow: 0.65 }, tow_strap: { name: "tow strap", cord: true }, purify_tabs: { name: "water purification tablets", purify: 6 }, sit_pad: { name: "foam sit pad", ground: 0.35 },
+    xc_skis: { name: "cross-country skis", snow: 0.6 }, splitboard: { name: "splitboard", snow: 0.6 }, microspikes: { name: "microspikes" }, binoculars: { name: "binoculars" }, bike_tool: { name: "bike multi-tool", tool: true },
+    inner_tube: { name: "spare bike tube", cord: true }, fishing_line: { name: "hand line and hooks", cord: true }, hand_saw: { name: "small folding saw", tool: true },
   };
 
   // Passing out. When warmth, water or blood falls this low, the player blacks out instead of dying on the spot. Each blackout

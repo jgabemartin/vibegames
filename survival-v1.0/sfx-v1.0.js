@@ -1,15 +1,16 @@
 // Survival!: wind, rain, creek and fire, all made from filtered noise. No recordings.
 const Sfx = (() => {
-  const MUTE = "survivalPnwSoundOff", LOUD = 0.9;
+  const MUTE = "survivalPnwSoundOff", phone = matchMedia("(pointer: coarse)").matches, LOUD = phone ? 1.8 : 0.9; // phone speakers are quiet
   let ctx = null, master, noise, ch = {}, muted = false;
   try { muted = localStorage.getItem(MUTE) === "1"; } catch (e) { /* storage blocked */ }
   function init() { // browsers allow audio only after a click or key press
-    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+    // "suspended" until a tap allows it; "interrupted" on iPhones after a call, a locked screen or another app's sound
+    if (ctx) { if (ctx.state !== "running" && ctx.state !== "closed") wakeUp(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* only on iPhones: play even with the ring switch off */ }
     ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : LOUD;
-    const cap = ctx.createDynamicsCompressor(); cap.threshold.value = -14; master.connect(cap); cap.connect(ctx.destination); if (ctx.state === "suspended") ctx.resume();
+    const cap = ctx.createDynamicsCompressor(); cap.threshold.value = -14; master.connect(cap); cap.connect(ctx.destination); wakeUp();
     const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noise = buf;
     const layer = (type, freq, q) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(0, Math.random() * 3); return { f, g }; };
@@ -17,13 +18,15 @@ const Sfx = (() => {
     const sway = ctx.createOscillator(), amt = ctx.createGain(); sway.frequency.value = 0.09; amt.gain.value = 130; sway.connect(amt); amt.connect(ch.wind.f.frequency); sway.start();
     const pop = ctx.createOscillator(), pg = ctx.createGain(); pop.type = "square"; pop.frequency.value = 7.3; pg.gain.value = 700; pop.connect(pg); pg.connect(ch.fire.f.frequency); pop.start();
   }
+  // Resumes, and plays a moment of silence inside the tap: older iPhones only start the sound for something played then
+  function wakeUp() { if (ctx.state !== "running") ctx.resume().catch(() => {}); const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start(); }
   function scene(S) {
     if (!ctx) return;
     const e = Engine.env(S), set = (k, v) => ch[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.5), st = Engine.site(S), on = S.status === "play" && !S.out;
     set("wind", on ? Math.min(0.9, 0.17 + e.wind * e.cv.wind * 0.1) : 0); set("rain", on && e.kind !== "none" && e.kind !== "snow" ? Math.min(0.3, 0.06 + e.precip * 0.05) : 0);
     set("creek", on && Engine.nearStream(S) ? 0.16 : 0); set("fire", on && st?.fire > 0 ? 0.16 + 0.12 * st.fire : 0);
   }
-  function tone(f0, f1, dur, vol, at = 0) { if (!ctx) return; const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05); }
+  function tone(f0, f1, dur, vol, at = 0) { if (!ctx) return; if (phone) { const up = f0 < 150 ? 4 : f0 < 350 ? 2 : 1; f0 *= up; f1 *= up; } /* phone speakers can't play low notes */ const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05); }
   // Short bursts of noise: footsteps, chopping, a match, water
   function burst(type, freq, q, dur, vol, at = 0) { if (!ctx) return; const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 3, dur + 0.05); }
   const times = (n, gap, fn) => { for (let i = 0; i < n; i++) fn(i * gap, i); };
