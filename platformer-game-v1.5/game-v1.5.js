@@ -44,11 +44,19 @@ const SUPER_HOP_FORCE = -10;
 // Set on a fresh press (not key-repeat) so a SuperHop needs a second tap
 let jumpPressed = false;
 
+// The game is running as soon as the page loads, so a play is counted from the first pedal or hop
+const RIDE_KEYS = [...JUMP_KEYS, "ArrowLeft", "ArrowRight", "a", "A", "d", "D"];
+let playCounted = false;
+
 window.addEventListener("keydown", (e) => {
   keys[e.key] = true;
   if (JUMP_KEYS.includes(e.key) && !e.repeat) jumpPressed = true;
   Music.start();
   if (e.key === "r" || e.key === "R") resetGame();
+  if (!playCounted && RIDE_KEYS.includes(e.key)) {
+    playCounted = true;
+    window.Telemetry?.started();
+  }
   if (e.key === "m" || e.key === "M") {
     musicStatusEl.textContent = Music.toggleMute() ? "Off" : "On";
   }
@@ -839,6 +847,7 @@ let bestTime = null;
 }
 
 function resetGame() {
+  playCounted = false;
   lives = 3;
   timeBeforeLevel = 0;
   elapsedMs = 0;
@@ -890,6 +899,7 @@ function completeLevel(playFanfare = true) {
   }
 
   state = "won";
+  window.Telemetry?.ended("won");
   if (playFanfare) Sfx.levelUp();
   if (bestTime === null || elapsedMs < bestTime) {
     bestTime = elapsedMs;
@@ -914,6 +924,7 @@ function loseLife() {
   livesEl.textContent = lives;
   if (lives <= 0) {
     state = "gameover";
+    window.Telemetry?.ended(`level-${levelIndex + 1}-game-over`);
     messageEl.textContent = "Game Over — press R to restart";
   } else {
     respawnPlayer();

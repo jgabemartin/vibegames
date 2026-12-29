@@ -1357,6 +1357,7 @@
     }
     Sfx.start();
     Sfx.engineOn();
+    window.Telemetry?.started(`level-${level}`);
   }
 
   function endSortie(isTimeUp) {
@@ -1378,6 +1379,7 @@
     }
     Sfx.engineOff();
     Sfx.end();
+    window.Telemetry?.ended(`level-${level}-${isTimeUp ? "survived" : "shot-down"}`);
   }
 
   // Survive a sortie to move on to the next level; get shot down and you fly the same one again
