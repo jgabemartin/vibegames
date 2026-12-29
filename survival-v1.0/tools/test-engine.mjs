@@ -1,5 +1,5 @@
 // Checks the rules engine without a browser, network or AI.
-// Usage: node tools/test-engine.mjs [body|blackout|rulings|judging|sight|land-PLACE|balance-PLACE, where PLACE is rainier, stevens, adirondacks or whiteface]   (no name runs them all)
+// Usage: node tools/test-engine.mjs [body|blackout|rulings|method|judging|sight|land-PLACE|balance-PLACE, where PLACE is rainier, stevens, adirondacks or whiteface]   (no name runs them all)
 import fs from "node:fs";
 import vm from "node:vm";
 const here = new URL("../", import.meta.url), want = process.argv[2];
@@ -65,6 +65,17 @@ const T = {
     const sum = (x) => x.risk + x.options + x.margin, H = make({ snow: 0, clo: 0.8, water: 1 }, { w: Object.assign(flat(34, 1), { sun: flat(34).temp.map(() => 700) }), start: 12 * 60 }); H.body.water = 1.55; H.body.core = 38; H.body.fatigue = 60; H.search.passes = [];
     const hike = Engine.judge(H, [{ effect: "move", direction: "south", minutes: 120 }]), shade = Engine.judge(H, [{ effect: "rest", minutes: 120 }]); ok("the hot two-hour hike scores below resting", sum(hike) < sum(shade), sum(hike) + " vs " + sum(shade));
     const C = make({ clo: 1.6, wet: 0.4 }, { w: flat(-4, 6, 1.5), start: 15 * 60 }), sh = Engine.judge(C, [{ effect: "shelter", minutes: 90, quality: 3, done_steps: SHEL }]), wa = Engine.judge(C, [{ effect: "wait", minutes: 180 }]); ok("cold, wet and windy: shelter scores above waiting", sum(sh) > sum(wa), sum(sh) + " vs " + sum(wa));
+  },
+  method() {
+    const S = make(), d = (effect, said, method = said, asked = false, s = S) => Engine.described(s, { effect, method }, said, asked);
+    ok("naming a job isn't describing it", !d("fire", "I light a fire") && !d("fire", "I light a fire with my matches") && !d("shelter", "build a good shelter quickly") && !d("signal", "make a big signal") && !d("craft", "i make a cup") && !d("first_aid", "I bandage my wound"));
+    ok("a real method counts, good or bad", d("fire", "snap dry twigs, light them with a match behind a log") && d("fire", "hold my lighter to a big wet log until it catches") && d("shelter", "prop three sticks on a tree and sit under it") && d("fire", "get dri twigs n shave sum curls w knife", "dry twigs and shave some curls with knife") === false && d("fire", "get dri twigs n shave sum curls w knife"));
+    ok("the referee can't make up a method", !d("fire", "I light a fire", "snap dry twigs and build a stone base out of the wind") && !d("shelter", "build a shelter", ""));
+    ok("a short answer to the question is enough", d("treat_water", "make the water safe. boil it", "boil it", true) && !d("fire", "light a fire. just do it", "", true));
+    const K = make(); K.tech.fire = { worked: true }; ok("same as before works only once a method has worked", d("fire", "light a fire same as before", "", false, K) && !d("fire", "light a fire same as before", ""));
+    ok("simple actions need no method", d("move", "walk downhill", "") && d("gather_wood", "get wood", ""));
+    const rate = (effect, q, steps, set) => { let n = 0; for (let i = 0; i < 300; i++) { const s = make({ items: [["matches", 1], ["water_bottle", 1], ["purify_tabs", 6]] }, { seed: i * 17, w: flat(3) }); set?.(s); if (Engine.run(s, [{ effect, minutes: 20, quality: q, items: ["matches"], done_steps: steps }]).results[0].ok) n++; } return n / 300; };
+    const cut = (s) => { s.body.injuries.push({ type: "cut", name: "a cut hand", sev: 0.4, bleed: 0.001, treated: false }); }, raw = (s) => { s.raw = 0.5; }; for (const [n, e, st, set] of [["fire", "fire", FIRE], ["first aid", "first_aid", ["stop_bleeding", "clean", "cover", "support"], cut], ["safe water", "treat_water", ["clear_source", "boil", "treat"], raw], ["shelter", "shelter", SHEL]]) { const lo = rate(e, 0, [], set), hi = rate(e, 4, st, set); ok("a better method succeeds more often: " + n, hi > lo + 0.25, Math.round(lo * 100) + "% to " + Math.round(hi * 100) + "%"); }
   },
   judging() {
     const go = [{ effect: "move", direction: "downhill", minutes: 120 }], total = (S) => { const j = Engine.judge(S, go, 80); return j.risk + j.options + j.margin; };

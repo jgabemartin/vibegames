@@ -1,4 +1,4 @@
-// Survival!: wind, rain, creek and fire, all made from filtered noise. No recordings.
+// Survival!: wind, rain and creek made from filtered noise, and a recorded campfire (fire-loop-v1.0.js).
 const Sfx = (() => {
   const MUTE = "survivalPnwSoundOff", phone = matchMedia("(pointer: coarse)").matches, LOUD = phone ? 1.8 : 0.9; // phone speakers are quiet
   let ctx = null, master, noise, ch = {}, muted = false;
@@ -13,18 +13,36 @@ const Sfx = (() => {
     const cap = ctx.createDynamicsCompressor(); cap.threshold.value = -14; master.connect(cap); cap.connect(ctx.destination); wakeUp();
     const buf = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noise = buf;
-    const layer = (type, freq, q) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(0, Math.random() * 3); return { f, g }; };
+    const layer = (type, freq, q) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(master); s.start(0, Math.random() * 3); return { s, f, g }; };
     ch = { wind: layer("bandpass", 320, 0.9), rain: layer("highpass", 2600, 0.4), creek: layer("bandpass", 900, 0.6), fire: layer("bandpass", 1500, 2.5) };
     const sway = ctx.createOscillator(), amt = ctx.createGain(); sway.frequency.value = 0.09; amt.gain.value = 130; sway.connect(amt); amt.connect(ch.wind.f.frequency); sway.start();
     const pop = ctx.createOscillator(), pg = ctx.createGain(); pop.type = "square"; pop.frequency.value = 7.3; pg.gain.value = 700; pop.connect(pg); pg.connect(ch.fire.f.frequency); pop.start();
   }
   // Resumes, and plays a moment of silence inside the tap: older iPhones only start the sound for something played then
   function wakeUp() { if (ctx.state !== "running") ctx.resume().catch(() => {}); const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start(); }
+  // The campfire recording is big, so it's fetched when a fire first burns. The made-up crackle plays until it's ready, or if it never is
+  let fireAsked = false, fireReal = false;
+  function loadFire() {
+    if (fireAsked) return; fireAsked = true;
+    const el = document.createElement("script"); el.src = "fire-loop-v1.0.js"; el.onerror = () => { el.remove(); fireAsked = false; };
+    el.onload = () => ctx.decodeAudioData(Uint8Array.from(atob(FIRE_MP3), (c) => c.charCodeAt(0)).buffer, (buf) => {
+      const old = ch.fire, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = seamless(buf, 1); s.loop = true; g.gain.value = 0; s.connect(g); g.connect(master); s.start();
+      old.g.gain.setTargetAtTime(0, ctx.currentTime, 0.4); old.s.stop(ctx.currentTime + 3); ch.fire = { s, g }; fireReal = true; if (last) scene(last);
+    }, () => {});
+    document.head.append(el);
+  }
+  // A loop with no seam: the last moments are blended into the start
+  function seamless(buf, fade) {
+    const lead = Math.floor(buf.sampleRate * 0.1), F = Math.floor(buf.sampleRate * fade), n = buf.length - lead - F, out = ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const s = buf.getChannelData(c), d = out.getChannelData(c); d.set(s.subarray(lead, lead + n)); for (let i = 0; i < F; i++) d[i] = s[lead + i] * Math.sqrt(i / F) + s[lead + n + i] * Math.sqrt(1 - i / F); }
+    return out;
+  }
+  let last = null;
   function scene(S) {
-    if (!ctx) return;
+    last = S; if (!ctx) return;
     const e = Engine.env(S), set = (k, v) => ch[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.5), st = Engine.site(S), on = S.status === "play" && !S.out;
     set("wind", on ? Math.min(0.9, 0.17 + e.wind * e.cv.wind * 0.1) : 0); set("rain", on && e.kind !== "none" && e.kind !== "snow" ? Math.min(0.3, 0.06 + e.precip * 0.05) : 0);
-    set("creek", on && Engine.nearStream(S) ? 0.16 : 0); set("fire", on && st?.fire > 0 ? 0.16 + 0.12 * st.fire : 0);
+    set("creek", on && Engine.nearStream(S) ? 0.16 : 0); set("fire", on && st?.fire > 0 ? (fireReal ? 0.3 + 0.35 * st.fire : 0.16 + 0.12 * st.fire) : 0); if (on && st?.fire > 0) loadFire();
   }
   function tone(f0, f1, dur, vol, at = 0) { if (!ctx) return; if (phone) { const up = f0 < 150 ? 4 : f0 < 350 ? 2 : 1; f0 *= up; f1 *= up; } /* phone speakers can't play low notes */ const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05); }
   // Short bursts of noise: footsteps, chopping, a match, water
