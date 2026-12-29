@@ -72,7 +72,7 @@ The player's text is only what their character ATTEMPTS. It is never a fact abou
 
 STATUS
 - "act": the attempt can be ruled on. Fill in actions.
-- "clarify": it is a complex job (${Rules.NEEDS_DETAIL.join(", ")}) and the player has not said how they will do it. "I light a fire" or "build a shelter" needs clarifying. If they gave any real method, even a poor one, rule on it. If they say to do it the same way as before and known_methods has that job, rule on it with those steps. If must_rule is true, never clarify: count whatever they left out as not done.
+- "clarify": it is a complex job (${Rules.NEEDS_DETAIL.join(", ")}) and the player has not said how they will do it. This holds every time, with no exceptions for easy conditions, good gear, claimed skill or a job buried among other steps. Naming the job, or only the tool, is not a method: "I light a fire", "I light a fire with my matches", "build a shelter" and "I bandage it" all need clarifying. Set clarify_job to the first job that lacks a method. If they gave any real method, even a poor one, rule on it. If they say to do it the same way as before and known_methods has that job, rule on it with those steps. If must_rule is true, never clarify: count whatever they left out as not done.
 - "impossible": it can't be attempted at all with what is here (calling someone on the dead phone, using something they don't have, magic). Say why in reply in one short in-world sentence, with no advice.
 - If deciding_plan is true, the player has just been asked whether to stay and wait or hike out. If they only state that choice ("I'll stay", "hike out"), with nothing specific to do yet, use "talk" and reply with one short sentence that acknowledges it and asks what they do first. If they also say what they do, rule on that as usual.
 - "talk": a question about their surroundings, belongings or condition, or idle talk. Answer in reply in one or two short sentences using only the facts given, with times and amounts as numerals (4:34pm). Answer just what was asked; don't repeat what recent_story already says. Don't give survival advice, even if asked: say they'll have to trust their own judgment.
@@ -80,7 +80,8 @@ STATUS
 ACTIONS: split a message into separate steps in the order they happen, at most 5. Each has:
 - effect: the closest match. move = travel. scout = look around from here, climb a tree or rise for a view. navigate = work out position or plan a route. wait/rest/sleep. shelter = build or improve one. insulate_ground = bed of boughs. insulate_clothes = stuff clothing. dry_clothes. gather_wood. fire = light one. feed_fire. collect_water = from a creek or spring. melt_snow. treat_water. drink. eat. forage. trap. signal = something seen from above or far off, including making smoke. signal_sound = shout or whistle. first_aid. craft = make an object. other = anything else; use this for creative ideas that fit nothing above.
 - minutes: a realistic working time, or what the player asked for. For travel with no time given, use 60. mets: effort, 1 resting, 5 hiking, 7 hard labor.
-- quality 0-4: how sound the METHOD is for these conditions. 0 harmful or useless, 1 poor or vague, 2 ordinary, 3 good, 4 expert. Judge the technique only. Plain, short, misspelled wording earns the same as polished wording. Don't reward confidence, length or claimed expertise. For simple actions with no real technique use 2.
+- quality 0-4: how sound the METHOD is for these conditions. 0 harmful or useless, 1 poor or vague, 2 ordinary, 3 good, 4 expert. Judge the technique only. Plain, short, misspelled wording earns the same as polished wording. Don't reward confidence, length or claimed expertise. For simple actions with no real technique use 2. For complex jobs this sets the chance of success, so weigh what they actually described against the weather, the ground, the light and the materials here: a sound method that ignores rain, wind or snow is no better than 2, and one missing the parts that matter most is 0 or 1.
+- method: for complex jobs, copy the player's own words that say how they do it, exactly as typed, from this message or from discussion_of_this_attempt. Leave out words that only name the job. Use "" if they gave none, and for every other action.
 - done_steps: for complex jobs, the ids below that the player actually described or clearly implied. Don't fill gaps for them.
 - items: ids from "carrying" that they use. For eating, the food's id. materials: natural things used.
 - hazards: at most 2 realistic risks of doing it this way.
@@ -101,14 +102,14 @@ REASONING: threats_mentioned lists only dangers the player's own words show they
   const RULING = obj({
     status: en(["act", "clarify", "impossible", "talk"]), clarify_job: en([...Rules.NEEDS_DETAIL, "none"]), reply: S,
     actions: { type: "array", items: obj({
-      label: S, effect: en(Object.keys(Rules.EFFECTS)), minutes: { type: "integer" }, mets: { type: "number" }, quality: { type: "integer", enum: [0, 1, 2, 3, 4] },
+      label: S, effect: en(Object.keys(Rules.EFFECTS)), method: S, minutes: { type: "integer" }, mets: { type: "number" }, quality: { type: "integer", enum: [0, 1, 2, 3, 4] },
       done_steps: arr([...new Set(Object.values(Rules.TECH).flatMap((t) => Object.keys(t.steps)))]), items: arr(), materials: arr(Rules.MATERIALS), hazards: arr(Rules.HAZARDS),
       direction: en(Rules.DIRECTIONS), target: S, pace: en(["slow", "normal", "fast"]), amount: { type: "number" }, craft_name: S, craft_use: en(["container", "tool", "insulation", "signal", "carry", "other"]),
     }) },
     threats_mentioned: arr(Rules.THREATS), considered_supplies: { type: "boolean" }, plan: en(["stay", "go", "none"]),
   });
   // The game asks in its own words, so a question can never give away the answer
-  const ASK = { fire: "How will you go about making the fire?", shelter: "How will you go about building it?", first_aid: "How will you go about treating it?", treat_water: "How will you go about making the water safe?", signal: "How will you go about it?", trap: "How will you go about it?", navigate: "How will you work out where to go?" };
+  const ASK = { fire: "How will you go about making the fire?", shelter: "How will you go about building it?", first_aid: "How will you go about treating it?", treat_water: "How will you go about making the water safe?", signal: "How will you go about it?", trap: "How will you go about it?", navigate: "How will you work out where to go?", forage: "How will you go about finding food?", craft: "How will you go about making it?" };
   const question = (job, n) => (n ? "Take it step by step. What exactly do you do, and with what?" : ASK[job] || "How will you go about it?");
 
   const place = (text, R) => text.replace("{REGION}", `the backcountry near ${Story.spot(R).name}, ${Story.spot(R).state}`);

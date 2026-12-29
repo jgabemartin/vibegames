@@ -76,7 +76,7 @@ Every run starts with a water bottle, a small compass, a book of matches and a S
 ## Playing well
 
 - **Say what you do in your own words.** "Follow the creek down for an hour, then look for a flat spot" works.
-- **Explain the hard jobs.** For a fire, a shelter, a signal, first aid and the like, the game asks how you'll do it. Your method sets your chance of success. Plain wording counts the same as fancy wording.
+- **Explain the hard jobs.** Fires, shelters, signals, first aid, making water safe, finding your way, foraging, traps and crafting never go ahead until you've said how you'll do them. What you describe sets your chance of success, given the weather and what's around you. Plain wording counts the same as fancy wording. If you've been asked twice and still haven't said, you make a poor attempt. Once a method has worked, you can say "same as before".
 - **Say why.** Naming the danger you're worried about, or the supplies you're weighing, helps your decision score.
 - **Fires need you.** While you're awake beside one, you feed it from your woodpile. If you sleep or walk away, it burns only what's already on it, so feed it first.
 - **Things take time.** Every action moves the clock, and daylight is short in winter.
@@ -134,6 +134,7 @@ None of them reviewed or endorsed this game.
 - Elevations from the Copernicus DEM, through Open-Meteo.
 - Trails, roads, water and shelters © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The `location-` files are built from it and are shared under the same license.
 - Land cover from the USGS National Land Cover Database 2021 (public domain).
+- Campfire sound: "Fireplace crackling", recorded by Joshua Chivers.
 - Typefaces: Share Tech Mono by Carrois Type Design, and DSEG14 Classic by keshikan, both under the SIL Open Font License 1.1 (`fonts-LICENSE.txt`).
 - `anthropic.min.js` is Anthropic's TypeScript SDK, under the Apache License 2.0 (`anthropic-LICENSE.txt`).
 
@@ -144,7 +145,7 @@ None of them reviewed or endorsed this game.
 - Two areas, with 52 real places for stories and four pieces of real terrain. Each run has a new place, a new starting point and changed land.
 - A guide to each area before you start, and an opening story on its own screen.
 - Real trails, logging roads, lakes, land cover and shelters.
-- Wind, rain, creek and fire sounds, plus cues for what you do. The **Sound** button turns them off.
+- Wind, rain and creek sounds, a recorded campfire, and cues for what you do. The **Sound** button turns them off.
 - Free-text play with Claude as referee and storyteller, and a new origin story each run.
 - Real past weather, calculated daylight and moonlight, and a map you fill in.
 - A digital-display look, with a live picture of the sky and gauges for daylight, light and wind.
@@ -166,6 +167,8 @@ None of them reviewed or endorsed this game.
 - `weather-saved-v1.0.js` (Mount Rainier) and the other `weather-saved-` files: weather for offline play
 - `story-v1.0.js`, `senses-v1.0.js`: origin stories, built-in text, and what the player can perceive
 - `map-v1.0.js`, `sky-v1.0.js`, `sfx-v1.0.js`: the map, the sky picture and the sounds
+- `fire-loop-v1.0.js`: the campfire recording, packed so it plays from disk
+- `sounds/`: the original recordings
 - `anthropic.min.js`: Anthropic's SDK
 - `tools/`: tests, and the scripts that built the land, saved the weather and bundled the SDK
 
@@ -175,6 +178,6 @@ For a new version, rename the folder and the `-v1.0` files, then update `VERSION
 
 These need [Node.js](https://nodejs.org/).
 
-- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `rulings`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `rulings`, `method`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
 - `node tools/test-referee.mjs`: sends 48 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.

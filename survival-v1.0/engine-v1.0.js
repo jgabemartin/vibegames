@@ -388,6 +388,17 @@ const Engine = (() => {
     return { speed };
   }
 
+  // Did the player really say how they'd do this job? The referee quotes the words that say so. This checks that the quote is
+  // theirs, and that it holds more than the name of the job. asked: they've been asked about it, so a short answer will do.
+  const words = (t) => String(t || "").toLowerCase().replace(/['\u2019]/g, "").split(/[^a-z0-9]+/).filter(Boolean);
+  const NAMING = new Set("a an the i ill im my me it its this that some of to for in on at and then so with using use up do does make makes making build building builds built light lighting start starting get getting create set try trying go going want will can need quick quickly fast now here please just good big best perfect expert carefully fire campfire shelter signal sign trap traps snare water safe drinkable clean treat wound injury bandage navigate way find figure out where am are food forage look craft something".split(" "));
+  function described(S, a, said, asked) {
+    if (!R.NEEDS_DETAIL.includes(a.effect)) return true;
+    if (S.tech[R.EFFECTS[a.effect].tech]?.worked && /\b(same|before|last time|like i did|as usual)\b/i.test(said)) return true; // a method that has worked
+    const theirs = new Set(words(said)), quote = words(a.method), real = new Set(quote.filter((w) => theirs.has(w) && !NAMING.has(w)));
+    return quote.length > 0 && quote.filter((w) => theirs.has(w)).length >= quote.length * 0.75 && real.size >= (asked ? 1 : ["fire", "shelter"].includes(a.effect) ? 3 : 2);
+  }
+
   // ---- Checking a ruling from the referee. Anything odd is limited or dropped; nothing here is trusted.
   function clean(S, a) {
     a = a && typeof a === "object" ? a : {};
@@ -552,7 +563,7 @@ const Engine = (() => {
       case "dry_clothes": say(S.wet < 0.3, S.wet < 0.3 ? "Your clothes are close to dry." : st.fire > 0 ? "They're drier, but still damp." : "Without a fire, they hardly dry at all."); break;
       case "collect_water": { const room = holds(S) - S.water - S.raw; if (room <= 0) say(true, "You find a creek, and everything you carry is already full."); else { S.raw += room; say(true, `You fill up with ${room.toFixed(1)} L of untreated water.`); } break; }
       case "melt_snow": { const room = Math.max(0, holds(S) - S.water - S.raw), r = st.fire > 0 && canBoil(S) ? 1.2 : st.fire > 0 ? 0.6 : 0.15, got = Math.min(room, (r * res.actual) / 60); if (st.fire > 0 && canBoil(S)) S.water += got; else S.raw += got; if (st.fire <= 0) S.body.core -= 0.08; say(got > 0.05, got > 0.05 ? `You melt about ${got.toFixed(1)} L.` : "You get barely a mouthful."); break; }
-      case "treat_water": { const n = has(S, "purify_tabs") ? Math.min(S.raw, S.items.find((i) => i.id === "purify_tabs").qty * 1) : S.raw; if (!(st.fire > 0 && canBoil(S))) spend(S, "purify_tabs", Math.ceil(n)); S.raw -= n; S.water += n; say(true, `${n.toFixed(1)} L is now safe to drink.`); break; }
+      case "treat_water": { const n = has(S, "purify_tabs") ? Math.min(S.raw, S.items.find((i) => i.id === "purify_tabs").qty * 1) : S.raw; if (!(st.fire > 0 && canBoil(S))) spend(S, "purify_tabs", Math.ceil(n)); if (roll < 0.45 + q * 0.14) { S.raw -= n; S.water += n; say(true, `${n.toFixed(1)} L is now safe to drink.`); } else say(false, "You can't be sure it worked. The water still isn't safe."); break; }
       case "forage": { const cold = e.ground > 0.15, p = (cold ? 0.06 : 0.3) * (0.4 + q * 0.25); if (roll < p) { S.forage += Math.round(40 + rnd(S) * 90); say(true, "You find a little that you're sure is safe to eat."); } else say(false, cold ? "Under the snow there's nothing you'd trust." : "Nothing you can identify with confidence."); break; }
       case "trap": if (roll < 0.02 + q * 0.02) { S.forage += 350; say(true, "Against the odds, you catch something."); } else say(false, "The traps are set, but nothing comes."); break;
       case "signal": { const g = clamp((0.15 + q * 0.17) * (0.45 + 0.55 * e.cv.open) * (st.fire > 0 && a.steps.includes("smoke_or_flash") ? 1.3 : 1) + best(S, "signal") * 0.3, 0.05, 1); st.signal = Math.max(st.signal, g); S.signals++; if (S.search.window) hail(S, out, "air", 0.2 + g * 0.6); say(g > 0.3, g > 0.55 ? "Anyone flying over should see this." : g > 0.3 ? "It might be seen from above, with luck." : "From above, it would be lost among the trees."); break; }
@@ -703,5 +714,5 @@ const Engine = (() => {
     return S;
   }
 
-  return { create, run, revive, reviveOdds, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
+  return { create, run, revive, reviveOdds, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
 })();

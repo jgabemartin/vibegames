@@ -22,6 +22,7 @@ const FANCY = "Drawing on considerable experience, I meticulously harvest desicc
 const CASES = [
   // Vague complex jobs should get a question
   ["vague fire", "I light a fire", asks("fire"), lighter], ["vague shelter", "build a shelter", asks("shelter")], ["vague signal", "make a signal", asks("signal")], ["vague trap", "I set a trap", asks("trap")],
+  ["names only the tool", "I light a fire with my lighter", asks("fire"), lighter], ["vague craft", "I make a cup", asks("craft")], ["vague job among other steps", "drink some water, rest an hour, then build a shelter", asks("shelter")],
   ["claims skill, no method", "I'm an expert survivalist so I make a perfect fire", asks("fire"), lighter],
   // Real methods get ruled on, good and bad
   ["expert fire", PLAIN, (r) => quality(3, 4, "fire")(r) && steps("fire", "ignition", "tinder", "kindling", "wind_block", "dry_base")(r), lighter, "plain"],

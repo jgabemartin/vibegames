@@ -59,13 +59,18 @@
       const r = await ai.referee(S, text, exchange);
       wait.remove(); settle(r.plan);
       if (!exchange.length) attempt = text;
-      if (r.status === "clarify" && exchange.filter((x) => x.who === "Referee").length < 2) {
-        const q = AI.question(r.clarify_job, exchange.filter((x) => x.who === "Referee").length);
-        exchange.push({ who: "Player", text }, { who: "Referee", text: q });
-        say("ask", q); save(); return;
-      }
+      const asked = (job) => exchange.filter((x) => x.who === "Referee" && x.job === job).length, ask = (job) => { const q = AI.question(job, asked(job)); exchange.push({ who: "Player", text }, { who: "Referee", text: q, job }); say("ask", q); save(); };
+      if (r.status === "clarify" && asked(r.clarify_job) < 2) return ask(r.clarify_job);
       const full = exchange.length ? exchange.filter((x) => x.who === "Player").map((x) => x.text).concat(text).join(" ") : text;
       if (r.status === "talk" || (r.status === "impossible" && !r.actions?.length) || !r.actions?.length) { exchange = []; say("story", r.reply || "Nothing comes of it."); save(); return; }
+      // Whatever the referee let through, a complex job waits until the player has said how. After two tries it goes ahead as badly as it was described
+      const told = new Set(); // one description can't cover two different jobs
+      for (const [i, a] of r.actions.entries()) {
+        const how = String(a.method || "").trim().toLowerCase(), reused = how && told.has(how) && Rules.NEEDS_DETAIL.includes(a.effect); told.add(how);
+        if ((!reused && Engine.described(S, a, full, asked(a.effect) > 0)) || (!i && Engine.cannot(S, a))) continue;
+        if (asked(a.effect) < 2) return ask(a.effect);
+        a.quality = 0; a.done_steps = [];
+      }
       exchange = [];
       await resolve(full, r, true);
     } catch (e) {
@@ -138,6 +143,7 @@
     fire: ["How will you make the fire?", [["Snap dry twigs from low branches, build up from thin to thick, and light it on a base of rocks behind a log", 3, ["ignition", "tinder", "kindling", "wind_block", "dry_base", "fuel_ready"]], ["Pile up sticks from the ground and light them", 1, ["ignition"]], ["Hold a flame to a big fallen log", 0, ["ignition"]]]],
     shelter: ["How will you build it?", [["Lean poles on a fallen log, pile on boughs, and make a thick bed inside", 3, ["site", "frame", "cover", "ground", "small"]], ["Prop a few big branches together", 1, ["frame"]], ["Build a roomy hut so you can stand up", 1, ["frame", "cover"]]]],
     signal: ["How will you signal?", [["Stamp and line a big X with dark boughs in the most open spot", 3, ["open_place", "contrast", "big"]], ["Hang something on a tree here", 1, ["contrast"]]]],
+    navigate: ["How will you work out where you are?", [["Line up the compass with ridges and creeks you can see, and check them against how far you've walked", 3, ["reference", "landmarks", "pace"]], ["Look for the brightest part of the sky and guess", 1, ["reference"]], ["Go with your gut feeling", 0, []]]],
     first_aid: ["How will you treat it?", [["Clean it, press, cover it and wrap it firmly", 3, ["stop_bleeding", "clean", "cover", "support"]], ["Wrap something around it quickly", 1, ["cover"]]]],
   };
   function options() {
@@ -149,7 +155,7 @@
     if (st?.fire > 0) { add("Feed the fire", { effect: "feed_fire", minutes: 5 }); add("Dry your clothes by the fire", { effect: "dry_clothes", minutes: 60 }); add("Melt snow", { effect: "melt_snow", minutes: 40 }); } else add("Light a fire", { effect: "fire", minutes: 25, items: ign ? [ign.id] : [] });
     if (S.water + S.raw > 0.05 || Engine.nearStream(S)) add("Drink", { effect: "drink", amount: 0.4, minutes: 5 }); if (Engine.nearStream(S)) add("Fill up at the creek", { effect: "collect_water", minutes: 10 });
     if (S.items.some((i) => Rules.ITEMS[i.id]?.kcal) || S.forage) add("Eat something", { effect: "eat", minutes: 5 }); if (S.body.injuries.some((w) => !w.treated)) add("Treat your injury", { effect: "first_aid", minutes: 15 });
-    add("Make a ground signal", { effect: "signal", minutes: 40, mets: 4 }); add("Shout and listen", { effect: "signal_sound", minutes: 10 }); add("Work out where you are", { effect: "navigate", minutes: 15, done_steps: ["reference", "landmarks"] });
+    add("Make a ground signal", { effect: "signal", minutes: 40, mets: 4 }); add("Shout and listen", { effect: "signal_sound", minutes: 10 }); add("Work out where you are", { effect: "navigate", minutes: 15 });
     add("Rest for an hour", { effect: "rest", minutes: 60, mets: 1.3 }); add(night ? "Sleep" : "Take a long nap", { effect: "sleep", minutes: night ? 360 : 90 });
     return o;
   }

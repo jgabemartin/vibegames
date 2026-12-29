@@ -121,7 +121,8 @@ const Rules = (() => {
     seen: { peace: 91, body: 79, light: 76, time: 75, place: 72, joy: 70, unity: 69, border: 61, senses: 60, insight: 54, presence: 51, tunnel: 47, thoughts: 44, past: 26 },
   };
 
-  const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate"];
+  // Jobs that never go ahead until the player has said how. Engine.described checks it
+  const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
   return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, FAINT, NDE };
 })();
