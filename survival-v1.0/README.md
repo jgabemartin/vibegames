@@ -32,6 +32,7 @@ You pay Anthropic for what you use. These are estimates, not measurements. The d
 - If you do tick it, the key is stored in your browser, where other pages on the same website could read it. Don't tick it on a shared computer.
 - What you type goes to Anthropic so Claude can respond. Leave out private details.
 - The weather service gets the location of the area you picked, never yours.
+- On the website, the game counts plays without identifying you: that it was opened, that a run started (practice or with AI) and how it ended. Your key, your name and what you type are never included. See [Play counts](../README.md#play-counts).
 - Your run is saved in your browser, so you can close the page and pick it up later.
 
 ## Starting a run

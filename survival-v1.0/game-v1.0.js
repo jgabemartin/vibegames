@@ -184,6 +184,7 @@
   async function finish() {
     const T = tally(); T.won ? Sfx.saved() : Sfx.lost(); Sfx.scene(S);
     if (!S.closed) {
+      window.Telemetry?.ended(S.status);
       const st = stream("story"), plain = { rescued: "Hands under your arms, a blanket, a voice asking your name. You've been found.", reached: "You step out onto the pavement and stand there swaying, one arm raised in the headlights.", dead: `The forest goes on as it was. In the end, it was ${S.cause}.`, timeout: "You're alive, but nobody is coming. Whatever happens next, you'll do it alone." }[S.status];
       try { S.closed = S.practice ? plain : await ai.close(S, { result: TITLES[S.status], cause: S.cause, hours_survived: Math.round((S.min - S.startMin) / 60), times_passed_out: S.faints?.length || 0, condition: Senses.perceive(S).body }, st.on); } catch (e) { S.closed = plain; }
       st.done(S.closed);
@@ -237,6 +238,7 @@
       await new Promise((ok) => setTimeout(ok, 30));
       S = Story.newRun({ seed, weather: w, locId: id, spot, past: mock ? {} : told(), avoid: been(id), difficulty: dif, player: { name: $("p-name").value.trim().replace(/[<>{}]/g, ""), experience: $("p-exp").value } });
       if (!mock) { been(id, Engine.cellAt(S)); spots(spot); told(S.origin); }
+      window.Telemetry?.started(practice ? "practice" : "with-ai");
       S.chat = []; S.practice = practice; S.version = VERSION; exchange = [];
       $("log").textContent = ""; $("p-key").value = ""; msg.textContent = ""; lock(true); show(); openIntro(); $("start").close(); Sfx.begin();
       const st = stream("story", $("intro-text"));

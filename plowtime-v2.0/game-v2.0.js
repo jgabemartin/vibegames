@@ -4099,6 +4099,7 @@ function startShift(at = startAt) {
   banner = null;
   SFX.startLoops();
   SFX.jingle(false);
+  window.Telemetry?.started(P.id);
 }
 
 function endShift() {
@@ -4110,6 +4111,7 @@ function endShift() {
   const ranks = [[0, "Driveway Shoveler"], [600, "Snowbank Rookie"], [1500, "Plow Jockey"], [3000, "Road Warrior"], [5000, P.ranks[0]], [8000, P.ranks[1]]];
   let rank = ranks[0][1];
   for (const [min, name] of ranks) if (score >= min) rank = name;
+  window.Telemetry?.ended(rank);
   const mi = (m) => (m / 1609.34).toFixed(1) + " MI";
   summaryData = { score, rank, newBest, rows: [
     ["SHIFT LENGTH", `${Math.floor(elapsed / 60)}:${String(Math.floor(elapsed % 60)).padStart(2, "0")}`],

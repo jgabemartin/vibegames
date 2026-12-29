@@ -10,6 +10,14 @@ repo for vibe-coded games
 - [plowtime-v2.0](plowtime-v2.0/): **PlowTime v2.0**, a snow plow game on real roads, in a 3D chase view drawn as 16-bit pixel art. Pick a state, then a town: the back roads within 5 miles of 575 Martin Road in Hamlin, NY (start from home, the town highway garage or Hamlin Beach State Park), the village streets and farm roads around West Avenue in Hilton, NY, the hilly streets within 5 miles of Lake Park in Kirkland, WA, or the river hills and farm roads around NW North Albany Road in North Albany, OR, with the real hills. The truck drives itself while you steer across the road into snowmen, drifts, mailboxes, snowmobiles, presents and rare golden presents, and dodge deer, dogs and kids on sleds. Blow the air horn and kids run out to cheer and throw snowballs. Big street signs pop up at every intersection so you can pick your road. Grab gas cans to keep the shift going from dusk into a night lit by Christmas lights on thousands of real houses, past the real fields and forests. Plays on phones in landscape. Map data from OpenStreetMap. See [its README](plowtime-v2.0/README.md) for controls and details. [plowtime-v1.0](plowtime-v1.0/) is the Hamlin-only version.
 - [survival-v1.0](survival-v1.0/): **Survival! v1.0**, an AI-run survival game. Pick the Pacific Northwest or the Adirondacks. You're lost in real backcountry somewhere different each run, from Glacier Peak to the Five Ponds Wilderness, with only what you carried in and 72 hours to reach help or be found. Type anything you want to try, and explain how you'll do the hard parts. Claude tells the story while a separate engine works out the consequences, using real weather from the last two weeks. The full game needs internet and your own Anthropic API key, which costs money to use; a practice mode is free and works without either. See [its README](survival-v1.0/README.md) for setup and details.
 
+## Play counts
+
+On the website, the games count three things: the page was opened, a game was started, and how it ended (such as "SkyRaider level 1, survived"). Counts go to [GoatCounter](https://www.goatcounter.com/), which uses no cookies and doesn't store IP addresses. It also sees the site you came from and your browser and country. Scores, names, API keys and anything you type are never sent. Downloaded copies count nothing.
+
+To leave your own browser out, open any game with `#dontcount` on the end of its address. Use `#count` to put it back.
+
+The code is in [telemetry-v1.0.js](telemetry-v1.0.js). A new game needs its script line in `index.html`, plus a call when a game starts and another when it ends.
+
 ## How to play
 
 These games need no install. They also need no internet connection, except for the full version of Survival!

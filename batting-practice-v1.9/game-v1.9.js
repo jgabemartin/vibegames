@@ -600,6 +600,7 @@
     Sfx.stopRoundMusic();
     updateHud();
     startReady();
+    window.Telemetry?.started();
   }
 
   function endRound() {
@@ -618,6 +619,7 @@
     Sfx.roundOver();
     updateHud();
     setMode("roundover");
+    window.Telemetry?.ended("round-complete");
   }
 
   function applyHand(hand) {
