@@ -129,6 +129,8 @@ const Engine = (() => {
     if (see && !(S.min - (B.seenAt ?? -999) < 60)) out?.push({ type: "shore", stop: true, text: `Through the snow, a dark line shows${oriented(S, e) ? ` to the ${Object.keys(R.COMPASS)[Math.round(((Math.atan2(near.x - S.pos.x, -(near.y - S.pos.y)) / DEG + 360) % 360) / 45) % 8]}` : ""}: the shore.` });
     if (!S.sim) { B.sighted = see; if (see) B.seenAt = S.min; }
   }
+  // Wading through lake ice costs body heat at once: the legs go numb, and their cold blood comes back to the core
+  function legChill(S, deg) { S.body.core -= (deg * (33 - waterTemp(env(S)))) / 31 * (S.body.core > 35 ? 1 : 0.3); }
   // how: "careful" if they kept their boots, socks and pants out of it, "plain" if they just stepped in, "swim" if they went right under
   function land(S, p, H, out, how = "plain") {
     const B = S.boat, L = loc(S), over = B.over; S.pos = p; const c = cellAt(S), surf = H * (c.stream ? 0.3 : 1); // a creek mouth is out of the waves
@@ -140,6 +142,7 @@ const Engine = (() => {
     else if (rnd(S) < clamp(surf * 0.6 - 0.08, 0, 0.75)) { S.wet = Math.max(S.wet, 0.85); t = "You step over the side into the slush, and a wave heaves the ice against you and knocks you down. You get up soaked to the chest and break your way to the stones. You're ashore. The boat stays stuck in the slush."; if (rnd(S) < 0.15 * surf) hurt(S, "fall", 0.1 + rnd(S) ** 2 * 0.4, out, "The next wave drives a slab of ice into your legs, and you go down on the stones."); }
     else if (how === "careful") { S.wet = clamp(S.wet + 0.1, 0, 1); t = `You keep what clothing you can dry, then lower yourself into slush and lake water up to your ${deep}. The cold burns, then goes numb. You break through the shore ice step by step and stumble out onto the stones. You're ashore, with your dry things still dry. The boat stays stuck in the slush.`; }
     else S.wet = Math.max(clamp(S.wet + 0.2, 0, 1), c.stream ? 0.4 : 0.5);
+    if (!over) legChill(S, how === "swim" ? 0.4 : S.wet >= 0.85 ? 1 : (how === "careful" ? 0.65 : 0.8) * (c.stream ? 0.75 : 1)); // knocked down costs the most, dry clothes and shallow water the least
     out?.push({ type: "landfall", stop: true, text: t });
     const road = roadAt(S, c); if (road && !S.sim) { S.status = "reached"; out?.push({ type: "end", stop: true, text: arrived(S, road) }); }
   }
@@ -278,7 +281,7 @@ const Engine = (() => {
         stored = -short - 0.15 * Math.max(0, shiver - 65);
       }
     }
-    b.core += (stored * h) / (67.5 * k);
+    b.core += ((stored - chill * (bath?.legs || 0) * (b.core > 35 ? 1 : 0.3)) * h) / (67.5 * k);
     // Getting wet and drying out
     const hit = e.precip * e.cv.rain * (1 - cv.rain) * (1 - 0.8 * Math.max(shell, best(S, "rain"))) * (e.kind === "snow" ? 0.12 : 0.3);
     const brush = !o.still && e.ground > 0.05 ? 0.05 * (1 - 0.6 * shell) : 0;
@@ -665,7 +668,7 @@ const Engine = (() => {
     const rowed0 = { ...S.pos };
     const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
     if (a.effect === "row" && !afloat(S)) { // pushing off again
-      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = Math.max(clamp(S.wet + 0.15, 0, 1), 0.4); out.push({ type: "launch", text: "You wade back out through the slush, rock the boat loose and scramble in, soaked to the thighs." }); }
+      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = Math.max(clamp(S.wet + 0.15, 0, 1), 0.4); legChill(S, 0.7); out.push({ type: "launch", text: "You wade back out through the slush, rock the boat loose and scramble in, soaked to the thighs." }); }
     }
     while (res.actual < need) {
       const dt = Math.min(STEP, need - res.actual), mark = out.length, way = [{ ...S.pos }], felt = [{ ...S.believed }], n0 = [S.fullPath?.length || 0, S.trail.length];

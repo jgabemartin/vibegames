@@ -132,7 +132,7 @@ const Rules = (() => {
 
   // Being in a creek or lake. part: how much of the body the water chills; wet: how wet clothes get. Water takes heat far faster than
   // air. loss, in W/m²K, is tuned so that near-freezing water brings on hypothermia within the hour. Tuning
-  const WATER = { wading: { part: 0.2, wet: 0.35 }, in_it: { part: 1, wet: 1 }, shore: { part: 0.25, wet: 0 } /* wading in from the boat; land() decides how wet they get */, loss: 15 };
+  const WATER = { wading: { part: 0.2, wet: 0.35, legs: 0.8 } /* legs: how much of the chill shivering can't make up for, because cold legs send cold blood back to the core (tuning) */, in_it: { part: 1, wet: 1 }, shore: { part: 0.25, wet: 0 } /* wading in from the boat; land() decides how wet they get */, loss: 15 };
 
   // An open rowboat. speed: m per hour in calm water; drift: the part of the wind's speed that a boat is pushed along at; head: speed lost for
   // each m/s of wind against you; kick: m per hour swimming with a swamped hull. Wave height follows the JONSWAP fetch formula,

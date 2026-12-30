@@ -103,7 +103,7 @@ You start in an open rowboat in a blizzard, with the shore out of sight. The ope
 - **The wind decides how hard each one is.** It pushes the boat the whole time, even while you rest. Rowing into it is slow, and a wind off the land can carry you out.
 - **Waves put water in the boat.** Bail before it gets heavy. A full boat can roll and leave you in the lake, holding on to the hull. You can try to right it or kick for shore.
 - **The map fills in along the way you row,** as far as you can see, which in a blizzard is only the water around you.
-- **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. Just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer.
+- **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. It costs Warmth however you do it, and just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer.
 - Once ashore, the boat stays where you left it, and you can push off again.
 - **Every road is buried, the power is out, and nobody can come looking for you.** To be rescued, you have to walk to the village of Hamlin, about 4 miles inland. The fire station is open, and a few houses near it have someone home.
 - **Plan on a night outdoors.** In deep snow and wind it's most of a day's walk, and the first day is already half gone. The farms along the way are dark and empty, but a porch gives some shelter and a barn gives more.
