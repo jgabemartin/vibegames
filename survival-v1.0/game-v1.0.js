@@ -38,8 +38,8 @@
     const b = Senses.body(S), w = Senses.weather(S), p = Senses.perceive(S);
     $("body").innerHTML = Object.values(b).map((x) => `<div class="stat b${Rules.band(x.score)}"><p><span>${x.label}</span><b>${esc(x.word)}</b></p><div class="bar"><i style="width:${Math.max(2, x.score)}%"></i></div></div>`).join("");
     const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), rows = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(cap(v))}</dd>`).join("");
-    $("around").innerHTML = rows({ Air: `${w.temp}${w.chill < Story.F(w.feels) - 6 && w.chill < 32 ? ", and the wind bites" : ""}`, View: w.seeing, Ground: `${p.place.ground_cover}, ${w.snow}` , Clothes: p.clothes });
-    $("camp").innerHTML = rows({ Shelter: p.camp_here.shelter, Bed: p.camp_here.bed, Fire: p.camp_here.fire, Wood: p.camp_here.spare_wood, Signal: p.camp_here.ground_signal });
+    $("around").innerHTML = rows({ Air: `${w.temp}${w.chill < Story.F(w.feels) - 6 && w.chill < 32 ? ", and the wind bites" : ""}`, View: w.seeing, ...(p.boat ? { Boat: p.boat.state || p.boat.where, Waves: p.boat.waves, Shore: p.boat.shore } : {}), Ground: S.boat?.afloat ? "" : `${p.place.ground_cover}, ${w.snow}`, Clothes: p.clothes });
+    $("camp").innerHTML = S.boat?.afloat ? rows({ Camp: "none: you're out on the lake" }) : rows({ Shelter: p.camp_here.shelter, Bed: p.camp_here.bed, Fire: p.camp_here.fire, Wood: p.camp_here.spare_wood, Signal: p.camp_here.ground_signal });
     $("pack").innerHTML = Story.pack(S).map((x) => `<li>${esc(x)}</li>`).join("");
     const left = Math.max(0, S.endMin - S.min);
     const lost = !!S.out; document.body.classList.toggle("out", lost);
@@ -110,8 +110,8 @@
   }
 
   // ---- The first decision: stay or hike out. S.plan is null while it's being asked; firstPlan is what the player chose
-  function settle(plan) { if (S.plan === undefined) return; if (S.plan === null) $("choices").hidden = true; if (plan === "stay" || plan === "go") { S.plan = plan; S.firstPlan ??= plan; } else S.plan ??= "open"; }
-  function choosePlan(k) { if (busy) return; Sfx.init(); clearRetry(); exchange = []; say("you", Story.PLANS[k][0]); settle(k); S.log.push({ min: S.min, text: `${Story.clock(S.min)}: Decided to ${k === "stay" ? "stay and wait" : "hike out"}.` }); say("ask", Story.PLANS[k][1]); save(); if (S.practice) choices(); else { $("choices").hidden = true; if (innerWidth > 900) $("text").focus(); } }
+  function settle(plan) { if (S.plan === undefined) return; if (S.plan === null) $("choices").hidden = true; if (Story.plans(S)[plan] || plan === "stay" || plan === "go") { S.plan = plan; S.firstPlan ??= plan; } else S.plan ??= "open"; }
+  function choosePlan(k) { if (busy) return; Sfx.init(); clearRetry(); exchange = []; say("you", Story.plans(S)[k][0]); settle(k); S.log.push({ min: S.min, text: `${Story.clock(S.min)}: Decided to ${{ stay: "stay and wait", go: "hike out", row: "keep rowing", shore: "go ashore" }[k]}.` }); say("ask", Story.plans(S)[k][1]); save(); if (S.practice) choices(); else { $("choices").hidden = true; if (innerWidth > 900) $("text").focus(); } }
 
   // ---- Passed out: what they live through, then a try at coming back
   async function tell(who, plain, useAI, call) { if (!useAI) return say(who, plain); const st = stream(who); try { st.done(await call(st.on)); } catch (e) { st.done(plain); if (!e.kind) console.error(e); } }
@@ -130,7 +130,7 @@
   const HOLDS = ["Move one finger, then the next", "Listen for someone saying your name", "Feel for the cold ground under your back"];
 
   // Scores one decision before the dice are rolled, from what the player knew
-  const FACES = { shelter: ["cold", "wetness", "wind"], insulate_ground: ["cold"], insulate_clothes: ["cold"], fire: ["cold", "wetness", "darkness"], gather_wood: ["cold"], feed_fire: ["cold"], dry_clothes: ["wetness", "cold"], collect_water: ["dehydration"], melt_snow: ["dehydration"], drink: ["dehydration"], sleep: ["exhaustion"], rest: ["exhaustion"], first_aid: ["injury"], signal: ["not_being_found"], signal_sound: ["not_being_found"], navigate: ["getting_lost"], eat: ["hunger"] };
+  const FACES = { shelter: ["cold", "wetness", "wind"], insulate_ground: ["cold"], insulate_clothes: ["cold"], fire: ["cold", "wetness", "darkness"], gather_wood: ["cold"], feed_fire: ["cold"], dry_clothes: ["wetness", "cold"], collect_water: ["dehydration"], melt_snow: ["dehydration"], drink: ["dehydration"], sleep: ["exhaustion"], rest: ["exhaustion"], first_aid: ["injury"], signal: ["not_being_found"], signal_sound: ["not_being_found"], navigate: ["getting_lost"], eat: ["hunger"], row: ["swamping", "cold", "wind"], bail: ["swamping"] };
   function weigh(r) {
     const main = Engine.mainThreats(S), j = Engine.judge(S, r.actions), said = (r.threats_mentioned || []).some((t) => main.includes(t)), did = r.actions.some((a) => (FACES[a.effect] || []).some((t) => main.includes(t)));
     const threat = said ? 25 : did ? 19 : 4, supplies = r.considered_supplies ? 15 : 7;
@@ -148,7 +148,16 @@
   };
   function options() {
     const st = Engine.site(S), o = [], add = (label, a, why) => o.push([label, { label, quality: 2, ...a }, why]), night = Engine.env(S).phase === "night", ign = Engine.flame(S), left = Engine.matches(S), laid = Engine.laid(S);
-    add("Follow the slope down for an hour", { effect: "move", direction: "downhill", minutes: 60 }); if (Engine.nearStream(S)) add("Follow the creek downstream", { effect: "move", direction: "downstream", minutes: 60 });
+    if (S.boat?.afloat) {
+      const B = S.boat, id = Engine.loc(S).boat.harbor;
+      if (B.over) { add("Try to right the boat", { effect: "bail", minutes: 10 }); add("Kick for shore with the hull", { effect: "row", direction: "to_shore", minutes: 20 }); add("Hold on and shout", { effect: "signal_sound", minutes: 5 }); return o; }
+      add("Row for the nearest shore", { effect: "row", direction: "to_shore", minutes: 40 }); add("Row for the mouth of Sandy Creek", { effect: "row", direction: "to_landmark", target: id, minutes: 40 });
+      if (B.water >= 0.03) add("Bail out the boat", { effect: "bail", minutes: 15 }); add("Ship the oars and rest", { effect: "rest", minutes: 15, mets: 1.3 }); add("Look for the shore", { effect: "scout", minutes: 10 }); add("Work out where you are", { effect: "navigate", minutes: 10 });
+      add("Drink", { effect: "drink", amount: 0.4, minutes: 5 }); if (S.items.some((i) => Rules.ITEMS[i.id]?.kcal)) add("Eat something", { effect: "eat", minutes: 5 }); if (S.body.injuries.some((w) => !w.treated)) add("Treat your injury", { effect: "first_aid", minutes: 15 }); add("Shout and listen", { effect: "signal_sound", minutes: 10 });
+      return o;
+    }
+    if (S.boat) { const go = S.origin.go; add(`Walk ${go}, away from the lake`, { effect: "move", direction: go, minutes: 60 }); if (Engine.boatHere(S)) add("Push the boat back out and row for Sandy Creek", { effect: "row", direction: "to_landmark", target: Engine.loc(S).boat.harbor, minutes: 40 }); }
+    else add("Follow the slope down for an hour", { effect: "move", direction: "downhill", minutes: 60 }); if (Engine.nearStream(S)) add("Follow the creek downstream", { effect: "move", direction: "downstream", minutes: 60 });
     if (Engine.trackAt(S)) { const up = Engine.trackWays(S), h = Engine.cellAt(S).elev; add("Follow the track onward", { effect: "move", direction: "trail", minutes: 60 }); if (up.some((x) => x.elev < h - 10)) add("Follow the track downhill", { effect: "move", direction: "trail_down", minutes: 60 }); if (up.some((x) => x.elev > h + 10)) add("Follow the track uphill", { effect: "move", direction: "trail_up", minutes: 60 }); }
     if (S.path.length > 2) add("Go back the way you came", { effect: "move", direction: "backtrack", minutes: 60 }); add("Climb for a better view", { effect: "move", direction: "uphill", minutes: 40 }); add("Look around", { effect: "scout", minutes: 15 });
     add("Build a shelter", { effect: "shelter", minutes: 90, mets: 5 }); add("Gather firewood", { effect: "gather_wood", minutes: 60, mets: 4.5 });
@@ -164,7 +173,7 @@
     const button = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; box.append(b); };
     const act = async (label, a) => { if (busy) return; Sfx.init(); lock(true); clearRetry(); const before = JSON.stringify(S); exchange = []; say("you", label); try { await resolve(label, { actions: [a], threats_mentioned: [], considered_supplies: false }, false); } catch (e) { undo(before, [], e); } finally { lock(false); save(); } };
     requestAnimationFrame(() => ($("log").scrollTop = 1e9)); // the buttons take room from the story
-    if (S.plan === null) { for (const k of ["stay", "go"]) button(Story.PLANS[k][0], () => choosePlan(k)); return; }
+    if (S.plan === null) { for (const [k, [label]] of Object.entries(Story.plans(S))) button(label, () => choosePlan(k)); return; }
     if (S.out) { for (const h of HOLDS) button(h, async () => { if (busy) return; Sfx.init(); lock(true); clearRetry(); const before = JSON.stringify(S); say("you", h); try { await comeBack(h, !S.practice); } catch (e) { undo(before, [], e); } finally { lock(false); save(); } }); return; }
     for (const [label, a] of options()) button(label, () => {
       const m = METHODS[a.effect]; if (!m || a.again) return act(label, a);
@@ -185,7 +194,7 @@
     const T = tally(); T.won ? Sfx.saved() : Sfx.lost(); Sfx.scene(S);
     if (!S.closed) {
       window.Telemetry?.ended(S.status);
-      const st = stream("story"), plain = { rescued: "Hands under your arms, a blanket, a voice asking your name. You've been found.", reached: "You step out onto the pavement and stand there swaying, one arm raised in the headlights.", dead: `The forest goes on as it was. In the end, it was ${S.cause}.`, timeout: "You're alive, but nobody is coming. Whatever happens next, you'll do it alone." }[S.status];
+      const st = stream("story"), plain = { rescued: "Hands under your arms, a blanket, a voice asking your name. You've been found.", reached: "You step out onto the pavement and stand there swaying, one arm raised in the headlights.", dead: `${S.boat ? "The snow goes on falling over the lake." : "The forest goes on as it was."} In the end, it was ${S.cause}.`, timeout: "You're alive, but nobody is coming. Whatever happens next, you'll do it alone." }[S.status];
       try { S.closed = S.practice ? plain : await ai.close(S, { result: TITLES[S.status], cause: S.cause, hours_survived: Math.round((S.min - S.startMin) / 60), times_passed_out: S.faints?.length || 0, condition: Senses.perceive(S).body }, st.on); } catch (e) { S.closed = plain; }
       st.done(S.closed);
       const past = JSON.parse(store(PAST) || "[]"); past.unshift({ when: new Date().toISOString().slice(0, 10), result: TITLES[S.status], score: T.total, dq: T.dq, activity: S.origin.activityName, area: Story.spot(S).name, hours: Math.round((S.min - S.startMin) / 60) }); store(PAST, JSON.stringify(past.slice(0, 20)));
@@ -195,8 +204,8 @@
   }
   function debrief(T) {
     const D = S.decisions.slice().sort((a, b) => b.score - a.score), at = (d) => `Day ${Math.floor(d.min / 1440) - Math.floor(S.startMin / 1440) + 1}, ${Story.clock(d.min)}`, i0 = Math.floor(S.startMin / 60), i1 = Math.min(95, Math.ceil(S.min / 60)), cut = (a) => a.slice(i0, i1 + 1);
-    const BETTER = { rest: "Resting would probably have been safer.", shelter: "Building a shelter would probably have served you better.", travel: "Moving on would probably have served you better.", signal: "Making a signal would probably have served you better.", fire: "Making a fire would probably have served you better." };
-    const THREAT = { cold: "the cold", wetness: "getting wet", wind: "the wind", dehydration: "dehydration", hunger: "hunger", exhaustion: "exhaustion", darkness: "the coming dark", getting_lost: "getting more lost", injury: "your injury", not_being_found: "not being found", heat: "the heat" };
+    const BETTER = { rest: "Resting would probably have been safer.", shelter: "Building a shelter would probably have served you better.", travel: "Moving on would probably have served you better.", signal: "Making a signal would probably have served you better.", fire: "Making a fire would probably have served you better.", shore: "Making for the nearest shore would probably have served you better.", harbor: "Rowing for the creek would probably have served you better.", bail: "Bailing would probably have served you better." };
+    const THREAT = { cold: "the cold", wetness: "getting wet", wind: "the wind", dehydration: "dehydration", hunger: "hunger", exhaustion: "exhaustion", darkness: "the coming dark", getting_lost: "getting more lost", injury: "your injury", not_being_found: "not being found", heat: "the heat", swamping: "the boat filling with water" };
     const row = (n, v, m) => `<div><span>${n}</span><span class="bar"><i style="width:${(100 * v) / m}%"></i></span><span>${v} / ${m}</span></div>`;
     const date = (n) => new Date(Date.parse(S.w.start + "T00:00Z") + Math.floor(n / 1440) * 864e5).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
     const rain = cut(S.w.precip).reduce((a, b) => a + b, 0), q = S.search, heard = q.passes.slice(0, q.next).length;
@@ -207,8 +216,8 @@
     $("deb").innerHTML = `<h2>${TITLES[S.status]}</h2><p class="story">${esc(S.closed || "")}</p>
       <div class="score"><div class="big">${T.total}</div>${row("Decisions", T.decision, 40)}${row("Objective", T.objective, 30)}${row("Condition", T.condition, 30)}</div><p>${luck} Your decision quality was ${T.dq} out of 100.</p>
       <div class="cols"><div><h3>Your best decisions</h3><ul>${D.slice(0, 3).map(item).join("") || "<li>No big decisions to judge.</li>"}</ul></div><div><h3>Your riskiest decisions</h3><ul>${D.length > 3 ? D.slice(-3).reverse().map(item).join("") : "<li>Too few to compare.</li>"}</ul></div></div>
-      <h3>The real map</h3><canvas id="truemap" role="img" aria-label="The true map with your actual route"></canvas><p class="fine">The solid line is where you walked. Plowed roads are yellow, contour lines red with heights in feet, old logging roads solid brown, trails dashed. The land and its names are real, from near ${Engine.loc(S).place}. You covered ${(S.walked / 1609).toFixed(1)} miles.</p>
-      <div class="cols"><div><h3>What you couldn't see</h3><ul>${S.firstPlan ? `<li>You first chose to ${S.firstPlan === "stay" ? "stay and wait" : "hike out"}. ${S.origin.who === "nobody" ? "Nobody knew where you were, so hiking out usually gave better odds." : Engine.loc(S).ringed ? "Someone was going to miss you, but roads ring these woods, so staying and hiking out gave about the same odds." : "Someone was going to miss you, so staying usually gave better odds."}</li>` : ""}<li>This was real weather from ${date(S.startMin)} to ${date(S.min)}: ${Story.F(Math.min(...cut(S.w.temp)))} to ${Story.F(Math.max(...cut(S.w.temp)))}°F, gusts to ${Math.round(Math.max(...cut(S.w.gust)) * 2.237)} mph, and ${(rain / 25.4).toFixed(1)} inches of rain or melted snow.</li>
+      <h3>The real map</h3><canvas id="truemap" role="img" aria-label="The true map with your actual route"></canvas><p class="fine">The solid line is where you ${S.boat ? "rowed and walked" : "walked"}. Plowed roads are yellow, contour lines red with heights in feet, ${S.boat ? "roads the storm had buried" : "old logging roads"} solid brown, trails dashed. The land and its names are real, from near ${Engine.loc(S).place}. You covered ${(S.walked / 1609).toFixed(1)} miles${S.boat ? ` on foot, and ${((S.rowed || 0) / 1609).toFixed(1)} on the water` : ""}.</p>
+      <div class="cols"><div><h3>What you couldn't see</h3><ul>${S.boat && S.firstPlan ? `<li>You first chose to ${{ row: "keep rowing", shore: "go ashore" }[S.firstPlan] || "wait and see"}. ${S.landed ? `You reached land after about ${Math.max(5, Math.round((S.landed - S.startMin) / 5) * 5)} minutes on the water.` : "You never reached land."} Going straight in ends the danger from the lake sooner. The creek is a longer pull, but it's sheltered, with a plowed road beside it.</li>` : ""}${S.firstPlan && !S.boat ? `<li>You first chose to ${S.firstPlan === "stay" ? "stay and wait" : "hike out"}. ${S.origin.who === "nobody" ? "Nobody knew where you were, so hiking out usually gave better odds." : Engine.loc(S).ringed ? "Someone was going to miss you, but roads ring these woods, so staying and hiking out gave about the same odds." : "Someone was going to miss you, so staying usually gave better odds."}</li>` : ""}<li>This was real weather from ${date(S.startMin)} to ${date(S.min)}: ${Story.F(Math.min(...cut(S.w.temp)))} to ${Story.F(Math.max(...cut(S.w.temp)))}°F, gusts to ${Math.round(Math.max(...cut(S.w.gust)) * 2.237)} mph, and ${(rain / 25.4).toFixed(1)} inches of rain or melted snow.</li>
         <li>Your lowest body temperature was ${(S.coreLow * 1.8 + 32).toFixed(1)}°F.</li><li>${q.alarm === null ? "Nobody ever reported you missing." : q.alarm > S.min ? "Nobody had reported you missing yet." : `You were reported missing after about ${Math.round((q.alarm - S.startMin) / 60)} hours. Searchers went out ${heard} time${heard === 1 ? "" : "s"}.`}</li>
         ${(S.faints || []).map((f) => `<li>You passed out on ${at(f).replace("Day", "day")}, from ${f.cause}. ${f.woke ? `You came round about ${f.woke - f.min} minutes later.` : T.won ? "You were still out when they found you." : "You didn't come round."}</li>`).join("")}
         ${S.rawDrunk > 0.1 ? "<li>You drank untreated water. Most stomach bugs take days to show, so in a 72-hour emergency drinking it can be the right call.</li>" : ""}</ul></div>
@@ -232,9 +241,9 @@
       const seed = mock ? 4242 : (Math.random() * 2 ** 31) | 0, spot = spots(), id = spot.land, L = LOCATIONS[id];
       let w = null;
       if (!practice && !mock) { msg.textContent = "Checking your key..."; await AI.test(); }
-      if ($("p-wx").value === "recent" && !mock) { msg.textContent = "Finding a stretch of real weather..."; try { w = await Weather.recent({ ...L, lat: spot.lat, lon: spot.lon }, dif, Math.random); } catch (e) { msg.textContent = "Couldn't get recent weather. Using a saved stretch."; } }
+      if ($("p-wx").value === "recent" && !L.storm && !mock) { msg.textContent = "Finding a stretch of real weather..."; try { w = await Weather.recent({ ...L, lat: spot.lat, lon: spot.lon }, dif, Math.random); } catch (e) { msg.textContent = "Couldn't get recent weather. Using a saved stretch."; } }
       if (!w) { const a = L.saved.slice().sort((x, y) => Weather.challenge(x) - Weather.challenge(y)); w = a[mock ? 2 : { easy: 0, normal: 1, hard: 2 }[dif] + Math.floor(Math.random() * 2)]; }
-      msg.textContent = "Losing the trail...";
+      msg.textContent = L.boat ? "Losing sight of shore..." : "Losing the trail...";
       await new Promise((ok) => setTimeout(ok, 30));
       S = Story.newRun({ seed, weather: w, locId: id, spot, past: mock ? {} : told(), avoid: been(id), difficulty: dif, player: { name: $("p-name").value.trim().replace(/[<>{}]/g, ""), experience: $("p-exp").value } });
       if (!mock) { been(id, Engine.cellAt(S)); spots(spot); told(S.origin); }
@@ -255,7 +264,7 @@
   function enter() {
     if (!S?.intro) return;
     Sfx.init(); delete S.intro; $("intro").close(); lock(false);
-    if (S.plan === undefined) { S.plan = null; say("ask", Story.FIRST); }
+    if (S.plan === undefined) { S.plan = null; say("ask", Story.first(S)); }
     save(); refresh(); choices();
   }
   function show() { $("brand").textContent = Story.spot(S).name; $("say").hidden = $("hint").hidden = !!S.practice; $("choices").hidden = !S.practice; refresh(); }
@@ -281,14 +290,14 @@
     const list = SPOTS[area], old = Array.isArray(all[area]) ? all[area] : [], ask = new URLSearchParams(location.search).get("place");
     if (used) return store("survivalSpots", JSON.stringify({ ...all, [area]: [used.id, ...old].slice(0, 19) }));
     if (mock) return list.find((x) => x.land === ask || x.id === ask) || list[0];
-    const left = list.filter((x) => !old.includes(x.id)); return left[Math.floor(Math.random() * left.length)];
+    const left = list.filter((x) => !old.includes(x.id)); const from = left.length ? left : list; return from[Math.floor(Math.random() * from.length)];
   }
   // Step one: where. Step two: what that place is like, and the settings
   function step(id) {
     $("step-welcome").hidden = true;
     $("step-area").hidden = !!id; $("step-setup").hidden = !id; $("start-title").textContent = id ? AREAS[id].name : "Survival!";
     if (id) {
-      area = id; const A = AREAS[id]; $("resume").hidden = true; $("start-msg").textContent = ""; $("lead").textContent = A.intro; $("about-pic").dataset.loc = A.places[0];
+      area = id; const A = AREAS[id]; $("resume").hidden = true; $("start-msg").textContent = ""; $("lead").textContent = A.intro; $("about-pic").dataset.loc = A.places[0]; $("p-wx").closest("label").hidden = !!LOCATIONS[A.places[0]].storm; // the lake always has its blizzard
       $("about").innerHTML = `<div><h3>Terrain</h3><p>${A.terrain}</p></div><div><h3>Weather</h3><p>${A.weather}</p></div><div><h3>What can kill you</h3><ul>${A.risks.map((x) => `<li>${x}</li>`).join("")}</ul></div>`;
       ridges();
     }
@@ -302,6 +311,14 @@
       cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const lo = Math.min(...L.elev), hi = Math.max(...L.elev), sky = g.createLinearGradient(0, 0, 0, H), cold = L.area === "adirondacks";
       sky.addColorStop(0, cold ? "#34475c" : "#3f5450"); sky.addColorStop(1, cold ? "#d9a68a" : "#c9b98f"); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+      if (L.boat) { // flat country: a gray lake with a small boat on it, and snow
+        const deep = g.createLinearGradient(0, 0, 0, H); deep.addColorStop(0, "#3a4650"); deep.addColorStop(0.5, "#8b98a0"); g.fillStyle = deep; g.fillRect(0, 0, W, H);
+        const wave = (y, a, len, x) => y + Math.sin(x / len) * a + Math.sin(x / (len * 0.43) + 1) * a * 0.4; let bx = W * 0.62, by = 0;
+        for (let k = 0; k < 5; k++) { const y = H * (0.5 + 0.11 * k), a = 2 + k * 1.6, len = 16 + k * 9; if (k === 3) { by = wave(H * 0.72, 5.2, 34, bx); g.fillStyle = "#1d1512"; g.beginPath(); g.moveTo(bx - 27, by - 7); g.quadraticCurveTo(bx, by + 13, bx + 27, by - 7); g.fill(); g.fillStyle = "#ee8a4a"; g.fillRect(bx - 5, by - 18, 10, 13); g.beginPath(); g.arc(bx, by - 22, 4, 0, 7); g.fill(); g.strokeStyle = "#1d1512"; g.lineWidth = 2; g.beginPath(); g.moveTo(bx - 40, by + 5); g.lineTo(bx - 4, by - 11); g.moveTo(bx + 40, by + 5); g.lineTo(bx + 4, by - 11); g.stroke(); }
+          g.fillStyle = `rgb(${[92, 110, 120].map((v, i) => Math.round(v + ([20, 32, 40][i] - v) * (k / 4)))})`; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 3) g.lineTo(x, wave(y, a, len, x)); g.lineTo(W, H); g.fill(); }
+        g.fillStyle = "rgba(240,244,246,.75)"; for (let i = 0; i < W / 4; i++) { const x = (i * 97.3) % W, y = (i * 53.7) % H, z = 1 + (i % 3) * 0.6; g.fillRect(x, y, z * 2.2, z); }
+        return;
+      }
       [0.1, 0.3, 0.52, 0.75, 0.95].map((f) => Math.floor(f * L.n)).forEach((r, k) => { const t = k / 4, a = cold ? [122, 138, 156] : [128, 150, 138], b = cold ? [24, 34, 42] : [22, 36, 29]; g.fillStyle = `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t))})`; g.beginPath(); g.moveTo(0, H); for (let c = 0; c < L.n; c++) g.lineTo((c / (L.n - 1)) * W, H * (0.5 + 0.13 * k) - ((L.elev[r * L.n + c] - lo) / (hi - lo)) * H * 0.42); g.lineTo(W, H); g.fill(); });
     });
   }

@@ -77,7 +77,7 @@ const Sfx = (() => {
     const k = pool[Math.floor(Math.random() * pool.length)]; if (!call(k, 3 + Math.random() * 7)) return null;
     D.played++; D.last = at; D.used.push(k); S.heard = { min: S.min, what: DAY[k].heard }; return k;
   }
-  const animals = (S, from) => night(S, from) || day(S, from); // one a turn at most
+  const animals = (S, from) => (S.boat ? null : night(S, from) || day(S, from)); // one a turn at most, and none beside the lake: the recordings are of forest animals
   // A loop with no seam: the last moments are blended into the start
   function seamless(buf, { from, to, fade }) {
     const rate = buf.sampleRate, lead = Math.floor(rate * from), F = Math.floor(rate * fade), n = Math.min(buf.length, Math.floor(rate * to)) - lead - F, out = ctx.createBuffer(buf.numberOfChannels, n, rate);

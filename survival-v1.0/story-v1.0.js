@@ -16,6 +16,11 @@ const Story = (() => {
     { id: "run", name: "a long trail run", clo: 1.4, shell: 0.55, maxSnow: 0.15, always: [], maybe: ["headlamp", "foil_blanket", "whistle", "bright_vest"] },
     { id: "icefish", name: "an ice-fishing trip", clo: 2.3, shell: 0.6, minSnow: 0.15, area: "adirondacks", months: [12, 1, 2, 3], always: ["fishing_line"], maybe: ["lighter", "sit_pad", "headlamp", "rope", "garbage_bag"] },
     { id: "tree", name: "a trip to cut a Christmas tree", clo: 1.9, shell: 0.5, area: "pnw", months: [11, 12], open: true, always: ["hand_saw", "rope"], maybe: ["lighter", "bright_vest", "headlamp", "tow_strap"] },
+    { id: "duck", name: "a duck hunt", clo: 2.4, shell: 0.75, boat: true, months: [11, 12, 1], always: ["duck_call"], maybe: ["lighter", "headlamp", "rope", "flare"] },
+    { id: "trout", name: "a brown trout fishing trip", clo: 2.2, shell: 0.7, boat: true, always: ["fishing_line"], maybe: ["lighter", "headlamp", "rope", "metal_bottle"] },
+    { id: "ferry", name: "a trip to row a friend's boat back to its winter berth", clo: 2.1, shell: 0.65, boat: true, always: ["rope"], maybe: ["headlamp", "flare", "garbage_bag", "bandana"] },
+    { id: "ice", name: "a trip to photograph the lake ice", clo: 2.1, shell: 0.65, boat: true, always: ["camera"], maybe: ["headlamp", "garbage_bag", "spare_socks", "lighter"] },
+    { id: "seabird", name: "a trip to count winter ducks and gulls", clo: 2.1, shell: 0.65, boat: true, always: ["binoculars"], maybe: ["headlamp", "spare_socks", "garbage_bag", "flare"] },
     { id: "photo", name: "a photography outing", clo: 1.8, shell: 0.5, always: ["camera"], maybe: ["headlamp", "garbage_bag", "spare_socks", "sit_pad", "lighter"] },
   ];
   // How they got lost. group: only when others were along. wx: only when that morning's real weather fits. only: trips it suits.
@@ -32,6 +37,11 @@ const Story = (() => {
     breakdown: { text: "had the snowmobile bog down and die in deep snow, then walked away from it in the wrong direction", only: ["snowmobile"] }, gas: { text: "ran the snowmobile out of gas on a loop that was longer than it looked, and set off on foot the wrong way", only: ["snowmobile"] }, buried: { text: "got the snowmobile stuck in a creek bed, went for help on foot, and lost the way", only: ["snowmobile"] },
     chain: { text: "broke the bike's chain far from anywhere, left it, and tried to walk out a shorter way", only: ["bike"] }, flat: { text: "ruined a wheel on a hidden rock, left the bike, and lost the trail on the walk out", only: ["bike"] }, deep: { text: "left the bike where the snow got too deep to ride, went on by foot, and couldn't find the way back to it", snow: 0.1, only: ["bike"] },
   };
+  Object.assign(LOST, Object.fromEntries(Object.entries({ // in the boat
+    whiteout: "lost sight of the shore when the snow closed in", motor: "had the outboard motor quit, and drifted a long way while trying to start it", anchor: "had the anchor line part in the wind, and were blown along before the oars were out",
+    chase: "rowed after a bag of gear that had blown overboard, and looked up to find the shore gone", late: "stayed out for one more hour after the sky went dark in the west", bank: "rowed toward what looked like the shore, and it was only a wall of snow over the water",
+    gull: "followed a raft of ducks farther out than planned, and turned around into the wind", launch: "misjudged how fast the wind was pushing the boat along, and couldn't find the launch again", calm: "went out in a calm between two bands of snow, and the second one came sooner than expected",
+  }).map(([k, text]) => ["boat_" + k, { text, boat: true }])));
   const lost = (o) => LOST[o.how].text;
   // Why they went, and how the telling begins: small things that make each opening its own
   const WHY_GO = ["it was the first free day in weeks", "a friend had talked about this place for years", "they wanted one quiet day in the woods", "they were keeping a promise to themselves to get outside more", "they had been here once as a child and wanted to see it again", "it was their birthday, and this was the present they wanted", "they were trying out new gear", "they were training for something bigger in the spring", "they had seen one photo of this place and couldn't let it go", "a hard week at work made the woods look good", "it was a yearly tradition", "they had canceled this trip twice already and weren't going to do it again"];
@@ -41,26 +51,31 @@ const Story = (() => {
     two_days: "They told people they'd be out for a couple of days, so nobody is expecting them yet.", nobody: "They didn't tell anyone where they were going.",
   };
   const PHONE = ["left in the car", "dead, because the cold drained the battery", "showing no service, then dead within the hour", "lost somewhere on the way down"];
+  // The same, for a run that starts on the water
+  const WHO_BOAT = { ...WHO, partner: "A friend was watching for them from the beach, and will have noticed by now that they aren't back." };
+  const PHONE_BOAT = ["left in the car", "dead, because the cold drained the battery", "soaked by spray, and dead", "dropped over the side"];
+  const who = (S) => (S.boat ? WHO_BOAT : WHO)[S.origin.who];
   const ALWAYS = ["water_bottle", "compass", "matches", "swiss_knife"]; // in every backpack
 
   function origin(r, w, player, difficulty, L = LOCATIONS.rainier, spot = {}, past = {}) {
     // fresh: picks one that hasn't come up in recent runs, when there is one
-    const pick = (a) => a[Math.floor(r() * a.length)], fresh = (key, a) => { const b = a.filter((x) => !past[key]?.includes(x)); return pick(b.length ? b : a); }, month = +w.start.slice(5, 7);
+    const pick = (a) => a[Math.floor(r() * a.length)], fresh = (key, a) => { const b = a.filter((x) => !past[key]?.includes(x)), c = a.filter((x) => x !== past[key]?.[0]); return pick(b.length ? b : c.length ? c : a); }, month = +w.start.slice(5, 7);
     const mean = w.temp.reduce((m, x) => m + x, 0) / w.temp.length;
     const snow = mean > 6 ? 0 : +((L.startSnow[month] || 0) * (0.75 + r() * 0.5)).toFixed(2);
-    const suits = ACTIVITIES.filter((a) => (!a.open || spot.sled) && (a.id !== "hunt" || !spot.park) && (!a.area || a.area === L.area) && snow >= (a.minSnow || 0) && snow <= (a.maxSnow ?? 9) && (!a.months || a.months.includes(month)));
+    const suits = ACTIVITIES.filter((a) => !a.boat === !L.boat && (!a.open || spot.sled) && (a.id !== "hunt" || !spot.park) && (!a.area || a.area === L.area) && snow >= (a.minSnow || 0) && snow <= (a.maxSnow ?? 9) && (!a.months || a.months.includes(month)));
     const actId = fresh("activity", suits.flatMap((a) => (a.open ? [a.id, a.id, a.id] : [a.id]))), act = ACTIVITIES.find((a) => a.id === actId); // rides fit few places, so they're likelier there
-    const who = pick({ easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty]);
+    const who = pick(L.boat ? { easy: ["partner", "tonight"], normal: ["partner", "tonight", "tonight", "nobody"], hard: ["tonight", "nobody"] }[difficulty] : { easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty]);
     const morning = (k) => w[k].slice(7, 14).reduce((m, x) => m + x, 0), wx = { clouds: morning("cloud") / 7 > 80, snow: morning("snow") > 0.3 };
-    const how = fresh("how", Object.keys(LOST).filter((k) => { const x = LOST[k]; return (x.only ? x.only.includes(act.id) : !RIDES.includes(act.id)) && (!x.group || who === "partner") && (!x.wx || wx[x.wx]) && snow >= (x.snow || 0); }).flatMap((k) => (LOST[k].wx ? [k, k] : [k])));
+    const how = fresh("how", Object.keys(LOST).filter((k) => { const x = LOST[k]; return !x.boat === !L.boat && (x.only ? x.only.includes(act.id) : !RIDES.includes(act.id)) && (!x.group || who === "partner") && (!x.wx || wx[x.wx]) && snow >= (x.snow || 0); }).flatMap((k) => (LOST[k].wx ? [k, k] : [k])));
     const items = new Map(ALWAYS.map((i) => [i, 1])), snacks = ["granola_bar", "trail_mix", "jerky", "sandwich", "candy"];
     for (let i = 0, n = { easy: 3, normal: 2, hard: 1 }[difficulty]; i < n; i++) { const s = pick(snacks); items.set(s, (items.get(s) || 0) + 1); }
     items.set("matches", { easy: 7, normal: 4, hard: 2 }[difficulty] + Math.floor(r() * { easy: 4, normal: 4, hard: 3 }[difficulty])); // counted, because each one matters
+    if (L.boat) for (const i of ["life_jacket", "bailer"]) items.set(i, 1);
     act.always.forEach((i) => items.set(i, 1));
     const wild = act.maybe.concat("lighter", "foil_blanket", "whistle"), n = { easy: 2, normal: 1 + Math.floor(r() * 2), hard: Math.floor(r() * 2) }[difficulty];
     for (let i = 0; i < n * 3 && [...items.keys()].filter((k) => wild.includes(k)).length < n; i++) items.set(pick(wild), 1);
     const o = {
-      activity: act.id, activityName: L.names?.[act.id] || (snow > 0.05 && act.snowy) || act.name, how, who, why: fresh("why", WHY_GO), angle: fresh("angle", ANGLES), phone: pick(PHONE), snow,
+      activity: act.id, activityName: L.names?.[act.id] || (snow > 0.05 && act.snowy) || act.name, how, who, why: fresh("why", L.boat ? WHY_GO.filter((x) => !/wood/.test(x)) : WHY_GO), angle: fresh("angle", L.boat ? ANGLES.filter((x) => !/trailhead|tracks/.test(x)) : ANGLES), phone: pick(L.boat ? PHONE_BOAT : PHONE), snow,
       clo: act.clo + { easy: 0.3, normal: 0.1, hard: -0.1 }[difficulty] + (mean < 2 ? 0.2 : mean > 10 ? -0.6 : 0), shell: act.shell,
       items: [...items], water: +(({ easy: 0.8, normal: 0.55, hard: 0.3 }[difficulty] + r() * 0.2).toFixed(2)), bright: items.has("bright_vest"),
     };
@@ -81,6 +96,13 @@ const Story = (() => {
     }).join(" ");
   }
 
+  // A time on day 1 when the blizzard is really blowing, with some daylight left
+  function stormAt(w, l, r) {
+    const hours = Array.from({ length: 24 }, (_, i) => i).filter((i) => i * 60 >= l.sunrise + 45 && i * 60 <= l.sunset - 120), hard = (i) => Math.min(w.precip[i], 1.5) * w.wind[i], top = Math.max(...hours.map(hard));
+    const full = hours.filter((i) => w.precip[i] >= 0.3 && Math.min(w.wind[i], w.wind[i + 1]) >= 12.5), good = full.length ? full : hours.filter((i) => hard(i) >= top * 0.6); // 12.5 m/s here is a blizzard's 15.6 out on the open water
+    return good[Math.floor(r() * good.length)] * 60 + 5 * Math.floor(r() * 9);
+  }
+
   // Look for a start that both a careful stayer and a steady walker can win at least sometimes
   function newRun({ seed, weather, difficulty = "normal", player = {}, locId = "rainier", avoid = [], spot = null, past = {} }) {
     if (!spot) { const a = SPOTS[LOCATIONS[locId].area].filter((x) => x.land === locId); spot = a[Math.abs(seed) % a.length]; }
@@ -91,7 +113,7 @@ const Story = (() => {
       o.hint = st.hints[Math.floor(r() * st.hints.length)]; // always, so hiking out is a real choice
       o.go = st.go;
       const l = Astronomy.day(L.lat, L.lon, weather.start, weather.offset), startMin = Math.round((l.sunset - 60 * (2.2 + r() * 1.8)) / 5) * 5;
-      S = Engine.create({ seed: seed + k * 7919, weather, origin: o, startCell: st, startMin, player, locId, land });
+      S = Engine.create({ seed: seed + k * 7919, weather, origin: o, startCell: st, startMin: L.storm ? stormAt(weather, l, r) : startMin, player, locId, land });
       S.difficulty = difficulty; S.spot = spot.id;
       fair = Bots.fair(S);
     }
@@ -109,12 +131,15 @@ const Story = (() => {
   function opening(S) { // built-in version; the AI writes a fuller one
     const o = S.origin, L = spot(S), n = S.player.name ? S.player.name + ", you" : "You";
     return `${n} left ${L.town}, ${L.state}, this morning on ${o.activityName}. ${o.why ? cap(you(o.why)) + ". " : ""}${L.about}\n\n` +
-      `Somewhere along the way you ${lost(o)}. Now it's ${clock(S.min)}, and you're lost ${L.where}. Nothing around you looks familiar.\n\n` +
-      `Your phone was no help: ${o.phone}. ${WHO[o.who].replace(/They were/, "You were").replace(/they're/g, "you're").replace(/They told/, "You told").replace(/they'd/, "you'd").replace(/expecting them/, "expecting you").replace(/They didn't/, "You didn't").replace(/they were/, "you were")} ${forecast(S.w, S.startMin)}\n\n${facts(S)}`;
+      `Somewhere along the way you ${lost(o)}. Now it's ${clock(S.min)}, ${S.boat ? `and you're ${L.where}. There's nothing to see but gray water and flying snow` : `and you're lost ${L.where}. Nothing around you looks familiar`}.\n\n` +
+      `Your phone was no help: ${o.phone}. ${who(S).replace(/watching for them/, "watching for you").replace(/they aren't/, "you aren't").replace(/They were/, "You were").replace(/they're/g, "you're").replace(/They told/, "You told").replace(/they'd/, "you'd").replace(/expecting them/, "expecting you").replace(/They didn't/, "You didn't").replace(/they were/, "you were")} ${forecast(S.w, S.startMin)}\n\n${facts(S)}`;
   }
 
   // The first thing to settle, asked at the start of every run. It names what matters and leaves the weighing to the player
   const FIRST = "First decision: stay put and wait to be found, or hike out? Think about who will miss you and when, how much daylight is left, the weather, and how far that road might be. You can change your mind later.";
+  const FIRST_BOAT = "First decision: keep rowing for the shelter of the creek, or go ashore at the nearest beach? Think about the wind and waves, how far each one is, how cold and wet you'll be when you land, and what's waiting on shore. You can change your mind later.";
+  const PLANS_BOAT = { row: ["Keep rowing", "You'll keep rowing for the creek. What do you do first?"], shore: ["Go ashore", "You'll make for the nearest beach. What do you do first?"] };
+  const first = (S) => (S.boat ? FIRST_BOAT : FIRST), plans = (S) => (S.boat ? PLANS_BOAT : PLANS);
   const PLANS = { stay: ["Stay and wait", "You'll stay and make yourself easy to find. What do you do first?"], go: ["Hike out", "You'll hike out. What do you do first?"] };
 
   const WHY = {
@@ -153,12 +178,21 @@ const Story = (() => {
     rescued: "Voices. Hands under your shoulders, a light in your eyes, someone saying your name over and over.", dead: "You reach for it, and it's so far away. After a while you stop reaching.", timeout: "The dark goes on, and the hours go with it.",
   })[t.result];
 
-  return { ACTIVITIES, LOST, lost, SEEN, FIRST, PLANS, vision, back, WHO, origin, newRun, opening, spot, pack, facts, forecast, narrate, WHY, clock, F };
+  return { ACTIVITIES, LOST, lost, SEEN, first, plans, who, vision, back, WHO, origin, newRun, opening, spot, pack, facts, forecast, narrate, WHY, clock, F };
 })();
 
 // Two simple computer players, used to check that a run can be won and to balance the game
 const Bots = (() => {
   const Q = { shelter: ["site", "frame", "cover", "ground"], fire: ["ignition", "tinder", "kindling", "fuel_ready"], signal: ["open_place", "contrast", "big"] };
+  // On the water: bail when it gets deep, and pull for the beach or for the creek
+  function aboard(S, harbor) {
+    const B = S.boat, id = Engine.loc(S).boat.harbor;
+    if (B.over) return Engine.nearestLand(S).d < 300 ? { effect: "row", direction: "to_shore", minutes: 20 } : { effect: "bail", minutes: 10 };
+    if (B.water > 0.4) return { effect: "bail", minutes: 15 };
+    if (S.body.fatigue > 88) return { effect: "rest", minutes: 10 };
+    if (harbor && S.min - S.startMin < 150) return { effect: "row", direction: "to_landmark", target: id, minutes: 40 };
+    return { effect: "row", direction: "to_shore", minutes: 40 }; // and gives up on the creek if it isn't getting there
+  }
   function basics(S, q) {
     const e = Engine.env(S), dry = (S.body.water / S.body.mass) * 100, st = Engine.site(S);
     if (S.body.injuries.some((w) => !w.treated && w.sev > 0.2) && S.min - (S.botAid || -999) > 200) { S.botAid = S.min; return { effect: "first_aid", minutes: 15, quality: q, done_steps: ["stop_bleeding", "cover", "support"] }; }
@@ -180,6 +214,7 @@ const Bots = (() => {
     return null;
   }
   function stay(S, q) {
+    if (S.boat?.afloat) return aboard(S, false);
     const e = Engine.env(S), b = basics(S, q); if (b) return b;
     if (Engine.minutesToDark(S) > 160 && !(Engine.site(S)?.signal > 0) && S.min < S.startMin + 60) return { effect: "signal", minutes: 40, mets: 4, quality: q, done_steps: Q.signal };
     const c = camp(S, q); if (c) return c;
@@ -188,6 +223,10 @@ const Bots = (() => {
     return e.phase === "night" && S.body.sleepDebt > 2 ? { effect: "sleep", minutes: 180 } : { effect: "rest", minutes: 60, mets: 1.3 };
   }
   function goer(S, q) {
+    if (S.boat?.afloat) {
+      const e = Engine.env(S), h = S.found[Engine.loc(S).boat.harbor], ang = Math.atan2(h.x - S.believed.x, -(h.y - S.believed.y)); // only makes for the creek when it isn't straight into the wind
+      return aboard(S, Math.cos(ang - (e.dir * Math.PI) / 180) * e.wind < 6);
+    }
     const e = Engine.env(S), b = basics(S, q); if (b) return b;
     if (e.phase === "night" || Engine.minutesToDark(S) < 75) return camp(S, q) || (S.body.sleepDebt > 1.5 ? { effect: "sleep", minutes: 180 } : { effect: "rest", minutes: 60, mets: 1.3 });
     if (S.body.fatigue > 72) return { effect: "rest", minutes: 60, mets: 1.3 };

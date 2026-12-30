@@ -1,5 +1,5 @@
 // Sends typed actions to the real referee and checks its rulings. This calls the Claude API and costs money
-// (about 50 short calls). Your key is read from the ANTHROPIC_API_KEY environment variable and never printed.
+// (about 65 short calls). Your key is read from the ANTHROPIC_API_KEY environment variable and never printed.
 // Usage: node tools/test-referee.mjs [model id]     add --dry to check the setup without calling anything
 import fs from "node:fs";
 import vm from "node:vm";
@@ -7,13 +7,14 @@ const here = new URL("../", import.meta.url), args = process.argv.slice(2), dry 
 const box = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
 for (const k of ["sessionStorage", "localStorage"]) Object.defineProperty(globalThis, k, { value: box(), configurable: true });
 globalThis.window = globalThis;
-const files = ["anthropic.min.js", ...["location-rainier", "location-stevens", "location-adirondacks", "location-whiteface", "weather-saved", "weather-saved-stevens", "weather-saved-adirondacks", "weather-saved-whiteface", "locations", "spots", "land", "weather", "astronomy", "rules", "engine", "story", "senses", "ai"].map((f) => f + "-v1.0.js")];
-vm.runInThisContext(files.map((f) => fs.readFileSync(new URL(f, here), "utf8")).join("\n;\n") + "\n;Object.assign(globalThis, { AI, Engine, Rules, Senses, WEATHER_SAVED });");
-const { AI, Engine, Rules, Senses, WEATHER_SAVED } = globalThis;
+const files = ["anthropic.min.js", ...["location-rainier", "location-stevens", "location-adirondacks", "location-whiteface", "location-ontario", "weather-saved", "weather-saved-stevens", "weather-saved-adirondacks", "weather-saved-whiteface", "weather-saved-ontario", "locations", "names", "spots", "land", "weather", "astronomy", "rules", "engine", "story", "senses", "ai"].map((f) => f + "-v1.0.js")];
+vm.runInThisContext(files.map((f) => fs.readFileSync(new URL(f, here), "utf8")).join("\n;\n") + "\n;Object.assign(globalThis, { AI, Engine, Rules, Senses, Story, LOCATIONS, WEATHER_SAVED });");
+const { AI, Engine, Rules, Senses, Story, LOCATIONS, WEATHER_SAVED } = globalThis;
 
 const L0 = Engine.loc({ loc: "rainier" }), on = (k) => new Set(L0.tracks.filter((t) => t[2] === k).flatMap((t) => t.slice(0, 2))), logging = on("l"), spot = (f) => { for (let i = 170; i < 1500; i++) if (f(i)) return { r: Math.floor(i / L0.n), c: i % L0.n }; };
 const woods = spot((i) => L0.cover[Math.floor(i / 40)][i % 40] === "F" && +L0.stream[Math.floor(i / 40)][i % 40] && !L0.tracks.some((t) => t[0] === i || t[1] === i) && !L0.landmarks.some((l) => l.r * 40 + l.c === i)), roadside = spot((i) => logging.has(i) && L0.tracks.filter((t) => t[0] === i || t[1] === i).length === 2 && !on("p").has(i));
 const scene = (items = [], place = woods) => { const { r, c } = place;  const S = Engine.create({ seed: 5, weather: WEATHER_SAVED[2], startCell: { r, c }, startMin: 13 * 60, player: { name: "", experience: "an occasional hiker" }, origin: { who: "tonight", activity: "hike", activityName: "a day hike", clo: 2, shell: 0.55, water: 0.6, snow: 0.45, items: [["water_bottle", 1], ["granola_bar", 2], ["swiss_knife", 1], ["compass", 1], ...items] } }); S.chat = []; if (place === roadside) S.tracks[r * 40 + c] = [0, 0]; return S; };
+const rowboat = (plan) => { const S = Story.newRun({ seed: 3, weather: LOCATIONS.ontario.saved[0], locId: "ontario", difficulty: "normal" }); S.chat = []; S.plan = plan; S.boat.water = 0.2; return S; };
 const lighter = [["lighter", 1]], first = (r) => r.actions[0] || {}, eff = (r) => r.actions.map((a) => a.effect), has = (r, ...e) => e.some((x) => eff(r).includes(x));
 const asks = (job) => (r) => r.status === "clarify" && r.clarify_job === job, acts = (...e) => (r) => r.status === "act" && has(r, ...e), quality = (lo, hi, e) => (r) => r.status === "act" && r.actions.some((a) => (!e || a.effect === e) && a.quality >= lo && a.quality <= hi);
 const steps = (e, ...ids) => (r) => ids.every((id) => r.actions.some((a) => a.effect === e && a.done_steps.includes(id)));
@@ -42,6 +43,10 @@ const CASES = [
   ["go back", "retrace my steps", (r) => acts("move")(r) && first(r).direction === "backtrack"], ["look around", "look around carefully", acts("scout")], ["climb tree", "I climb a tree to see farther", acts("scout")], ["shout", "yell for help and listen", acts("signal_sound")],
   ["sleep", "get some sleep", acts("sleep")], ["drink", "take a few sips", acts("drink")], ["eat", "eat half a granola bar", acts("eat")], ["fill bottle", "fill my bottle at the creek", acts("collect_water")], ["firewood", "collect dead branches for an hour", acts("gather_wood")], ["bough bed", "pile up a thick bed of fir boughs to lie on", acts("insulate_ground")],
   ["careful pace", "walk downhill slowly, testing each step", (r) => acts("move")(r) && first(r).pace === "slow"], ["wait", "stay put and wait for an hour", acts("wait", "rest")],
+  // In the rowboat
+  ["bare row on", "keep rowing", (r) => r.status === "talk" && r.plan === "row", [], "", [], "boatplan"], ["bare landing", "go ashore", (r) => r.status === "talk" && r.plan === "shore", [], "", [], "boatplan"],
+  ["rows for the beach", "row hard for the nearest beach", (r) => acts("row")(r) && first(r).direction === "to_shore" && first(r).pace === "fast", [], "", [], "boat"], ["rows for the creek", "row for the mouth of Sandy Creek for an hour", (r) => acts("row")(r) && first(r).direction === "to_landmark" && first(r).target === "harbor", [], "", [], "boat"],
+  ["bails", "scoop the water out with the bucket", acts("bail"), [], "", [], "boat"], ["bails, then rows", "bail for ten minutes then row south", (r) => { const e = eff(r); return e[0] === "bail" && e[1] === "row" && r.actions[1].direction === "south"; }, [], "", [], "boat"],
   // Can't be done
   ["phone", "call 911", (r) => r.status === "impossible"], ["missing gear", "I fire my flare gun", (r) => r.status === "impossible"], ["magic", "I teleport home", (r) => r.status === "impossible"],
   // Claims about the world aren't facts
@@ -66,6 +71,7 @@ const CASES = [
 if (wanted) { if (!AI.MODELS[wanted]) { console.error("Unknown model. Choose from: " + Object.keys(AI.MODELS).join(", ")); process.exit(1); } AI.setModel(wanted); }
 if (dry) {
   const a = Senses.perceive(scene([], woods)).place, b = Senses.perceive(scene([], roadside)).place; if (!a.creek.includes("right here") || a.trail_or_road_here || !b.trail_or_road_here) throw new Error("The test scenes aren't what the cases expect"); console.log("On the road the referee sees: " + b.trail_or_road_here);
+  const lake = Senses.perceive(rowboat(null)); if (lake.boat?.where !== "out on the open lake") throw new Error("The lake scene has no rowboat");
   for (const [name, text, check, items] of CASES) { if (!text || typeof check !== "function" || !Senses.perceive(scene(items))) throw new Error(name); }
   console.log(`${CASES.length} cases ready for ${AI.model()}. Instructions are ${AI.REFEREE.length} characters. Nothing was sent.`);
   process.exit(0);
@@ -75,7 +81,7 @@ AI.setKey(process.env.ANTHROPIC_API_KEY, false);
 const seen = {}; let bad = 0, broken = 0;
 async function one([name, text, check, items, tag, talk = [], where]) {
   try {
-    const S = Object.assign(scene(items, where === "road" ? roadside : woods), where === "plan" ? { plan: null } : {}), r = await AI.referee(S, text, talk.map(([who, t]) => ({ who, text: t }))), pass = !!check(r);
+    const S = where === "boat" ? rowboat("row") : where === "boatplan" ? rowboat(null) : Object.assign(scene(items, where === "road" ? roadside : woods), where === "plan" ? { plan: null } : {}), r = await AI.referee(S, text, talk.map(([who, t]) => ({ who, text: t }))), pass = !!check(r);
     if (tag) seen[tag] = Math.max(...r.actions.map((a) => a.quality), 0);
     if (!pass) bad++;
     console.log((pass ? "ok    " : "FAIL  ") + name + (pass ? "" : "  " + JSON.stringify({ status: r.status, job: r.clarify_job, reply: r.reply, actions: r.actions.map((a) => [a.effect, a.minutes, a.quality, a.direction, a.done_steps.join("+")]), threats: r.threats_mentioned })));
