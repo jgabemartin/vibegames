@@ -88,6 +88,7 @@ ACTIONS: split a message into separate steps in the order they happen, at most 5
 - direction: for move. Use downstream/upstream for following water, downhill/uphill for following the slope, trail to follow the trail or road in trail_or_road_here onward, trail_down or trail_up to follow it downhill or uphill (if they name a compass direction for a trail, also set target to that direction, such as "east"), backtrack to retrace steps, to_landmark with target set to a remembered landmark's id. A compass direction only if they name one or clearly imply one. "wander" if aimless. "none" for other actions. pace slow for careful, fast for hurrying.
 - names_on_their_map: real names the player can read on their map. If they name one, use its rough_direction as the direction, or downstream/upstream if it's a creek right here that they follow. If its direction is "unsure", use "wander". A name that isn't there or in remembered_landmarks is one they can't find.
 - fire_size: for fire and feed_fire, the size they want: "small" to save wood, "medium", "big" for more heat or light, "banked" to cover it so it burns low and slow, as for the night. "same" if they don't say, and for every other action.
+- in_water: whether this step puts their body in a creek or lake. "in_it" for floating, swimming, bathing, sitting, lying, jumping or falling in; "wading" for walking in it. "none" for staying on the bank, following a creek, filling a bottle, or crossing on rocks or a log. Following a creek is not wading unless they say they are in the water. Use minutes for how long they are really in it, and a separate action for what they do after getting out.
 - amount: liters to drink, or the fraction (0-1) of the food to eat. 0 if unstated.
 - craft_name and craft_use: for craft only, a plain name for the object. Otherwise "" and "other".
 - label: 2 to 6 words, starting with a verb, such as "Follow the creek".
@@ -106,7 +107,7 @@ REASONING: threats_mentioned lists only dangers the player's own words show they
     actions: { type: "array", items: obj({
       label: S, effect: en(Object.keys(Rules.EFFECTS)), method: S, minutes: { type: "integer" }, mets: { type: "number" }, quality: { type: "integer", enum: [0, 1, 2, 3, 4] },
       done_steps: arr([...new Set(Object.values(Rules.TECH).flatMap((t) => Object.keys(t.steps)))]), items: arr(), materials: arr(Rules.MATERIALS), hazards: arr(Rules.HAZARDS),
-      direction: en(Rules.DIRECTIONS), target: S, pace: en(["slow", "normal", "fast"]), amount: { type: "number" }, fire_size: en(["same", ...Object.keys(Rules.FIRES)]), craft_name: S, craft_use: en(["container", "tool", "insulation", "signal", "carry", "other"]),
+      direction: en(Rules.DIRECTIONS), target: S, pace: en(["slow", "normal", "fast"]), amount: { type: "number" }, fire_size: en(["same", ...Object.keys(Rules.FIRES)]), in_water: en(["none", "wading", "in_it"]), craft_name: S, craft_use: en(["container", "tool", "insulation", "signal", "carry", "other"]),
     }) },
     threats_mentioned: arr(Rules.THREATS), considered_supplies: { type: "boolean" }, plan: en(["stay", "go", "none"]),
   });
