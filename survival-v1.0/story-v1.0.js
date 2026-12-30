@@ -26,7 +26,7 @@ const Story = (() => {
     turn: { text: "took a wrong turn at an unmarked fork and kept going too long" }, dusk: { text: "followed what looked like a trail until it faded out" }, blazes: { text: "trusted a line of old trail markers that led nowhere" },
     shortcut: { text: "tried a shortcut between two trails and never came out on the second one" }, blowdown: { text: "worked around a long tangle of fallen trees and couldn't find the trail on the other side" }, creek: { text: "crossed a creek to get past a bad stretch, and couldn't find the trail on the far side" },
     washout: { text: "came to a place where the trail had slid away, went around it, and never picked it up again" }, dropped: { text: "went back for something dropped along the trail and took the wrong fork" },
-    fall: { text: "slid down a long snowy bank, unhurt, and couldn't climb back up", snow: 0.15 }, tracks: { text: "followed someone else's tracks, which ended in the middle of nowhere", snow: 0.05 },
+    bank: { text: "walked down a long snowy bank to look for the trail, and found it too slick to climb back up", snow: 0.15 }, tracks: { text: "followed someone else's tracks, which ended in the middle of nowhere", snow: 0.05 },
     ridge: { text: "came down the wrong side of a ridge and didn't notice until the bottom", only: SLOPES }, animal: { text: "followed fresh animal tracks away from the trail and lost the way back", only: ["photo", "bird", "hunt", "snowshoe"] },
     absorbed: { text: "drifted from one good spot to the next, then looked up with no idea which way was back", only: LOOKING },
     breakdown: { text: "had the snowmobile bog down and die in deep snow, then walked away from it in the wrong direction", only: ["snowmobile"] }, gas: { text: "ran the snowmobile out of gas on a loop that was longer than it looked, and set off on foot the wrong way", only: ["snowmobile"] }, buried: { text: "got the snowmobile stuck in a creek bed, went for help on foot, and lost the way", only: ["snowmobile"] },
@@ -118,7 +118,7 @@ const Story = (() => {
 
   const WHY = {
     condition_core: "You stop: your body temperature is changing.", condition_water: "You stop. Thirst is getting hard to ignore.", condition_fatigue: "You stop to catch your breath. You're wearing out.",
-    condition_injury: "You stop. The injury is getting worse.", condition_mind: "You stop, confused for a moment about what you were doing.", weather: "The weather is turning.", darkness: "The light is going.", woke_cold: "You wake up shivering hard.", injury: "You have to stop.", something_noticed: "", passed_out: "",
+    condition_injury: "You stop.", condition_mind: "You stop, confused for a moment about what you were doing.", weather: "The weather is turning.", darkness: "The light is going.", woke_cold: "You wake up shivering hard.", injury: "You're hurt, and you have to stop.", something_noticed: "", passed_out: "",
   };
   function narrate(S, turn) { // built-in telling of a turn
     const p = [], lately = (S.chat || []).slice(-6).map((m) => m.text).join(" "), why = (k) => (WHY[k] && !lately.includes(WHY[k]) ? WHY[k] : ""); // don't repeat a warning from the last few turns
@@ -133,7 +133,7 @@ const Story = (() => {
   // What each part of a near-death experience is like. The AI gets the first text as a fact; the built-in telling uses the second.
   // How often each turns up comes from Rules.NDE.
   const SEEN = {
-    peace: ["deep peace; nothing hurts any more", "Nothing hurts. You hadn't known how loud the hurting was until it stopped."], body: ["being outside their own body and looking down at it without alarm", "You are a little above the ground, looking at someone curled there in your clothes. You feel sorry for them, the way you would for a stranger."],
+    peace: ["deep peace, with every worry gone", "Everything goes quiet. You hadn't known how loud the worry was until it stopped."], body: ["being outside their own body and looking down at it without alarm", "You are a little above the ground, looking at someone curled there in your clothes. You feel sorry for them, the way you would for a stranger."],
     light: ["a brilliant light that doesn't hurt to look at", "There's a light. It's brighter than snow at noon, and it doesn't hurt to look at."], tunnel: ["moving through a dark tunnel or passage", "You're moving, though you aren't walking, down a long dark passage with soft sides."],
     time: ["time stretching or stopping", "Time has come loose. This might be a second. It might be all winter."], place: ["being somewhere that is not the forest and not on any map", "The trees are gone. This is somewhere else, wide and quiet, with a sky you don't recognize."],
     joy: ["a plain, unreasonable joy", "Joy goes through you for no reason at all, like being small and picked up."], unity: ["feeling joined to everything, with no edge between self and world", "You can't find the place where you stop and everything else begins."],
@@ -147,7 +147,7 @@ const Story = (() => {
     return p.slice(0, -2).join(" ") + "\n\n" + p.slice(-2).join(" ") + "\n\n" + (o.dark ? "Then the comfort drains out of it. There's no floor, no sound and nobody, and it goes on in every direction. Somewhere behind you is a small, cold, heavy thing: your body." : "Somewhere behind you is a small, cold, heavy thing. It takes you a while to remember it: your body.") + " What do you hold on to?";
   };
   const back = (t) => ({
-    awake: `You come back into your body all at once, like a dropped weight. Air drags into you, and everything hurts again. About ${t.minutes} minutes are gone. You're awake, just barely, and you've been given a little time.`,
+    awake: `You come back into your body all at once, like a dropped weight. Air drags into you, and your body is heavy again. About ${t.minutes} minutes are gone. You're awake, just barely, and you've been given a little time.`,
     deeper: "You reach for it. For a moment there's cold on your face and the sound of your own breath. Then your grip slides, and you're under again, deeper. It hasn't let go of you yet. What do you hold on to?",
     rescued: "Voices. Hands under your shoulders, a light in your eyes, someone saying your name over and over.", dead: "You reach for it, and it's so far away. After a while you stop reaching.", timeout: "The dark goes on, and the hours go with it.",
   })[t.result];

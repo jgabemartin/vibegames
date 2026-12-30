@@ -44,6 +44,45 @@ const Senses = (() => {
   // NWS: a blizzard is snow with wind of 35 mph (15.6 m/s) and sight under a quarter mile
   const blizzard = (S) => { const e = Engine.env(S); return e.wind * e.cv.wind >= 15.6 && e.vis < 400; };
 
+  // An injury in Claude's telling that the player doesn't have. Returns the words, or "" if there's nothing wrong.
+  // fresh: the opening, when even an ache would be wrong. Cold hands and tired legs are left alone after that.
+  const PART = "ankles?|knees?|wrists?|elbows?|shoulders?|ribs?|hips?|hands?|palms?|fingers?|thumbs?|knuckles?|legs?|shins?|cal(?:f|ves)|thighs?|foot|feet|toes?|heels?|arms?|forearms?|head|skull|scalp|forehead|back|spine|cheeks?|lips?";
+  const HARMED = "twisted|sprained|wrenched|bruised|broken|fractured|cracked|dislocated|torn|gashed|sliced|bleeding|bloody|bloodied|swollen|throbbing|injured|wounded|blistered|frostbitten|frost-nipped|bandaged|splinted|bad";
+  const TELLS = [`\\b(?:${HARMED}) (?:left |right |lower )?(${PART})\\b`, `\\b(${PART}) (?:[a-z']+ ){0,3}?(?:throb\\w*|hurts?|swell\\w*|swollen|bleed\\w*|sprained|twisted|wrenched|bruised|gives? (?:out|way))\\b`,
+    `\\b(?:twist|sprain|wrench|gash|bruise|bang|slice|cut|break|hurt|injure)(?:e?s|e?d)? your (?:[a-z]+ )?(${PART})\\b`, `\\brolls? your (?:[a-z]+ )?(ankle)\\b`, "\\b(?:you(?:'re)? limp\\w*|your limp|your (?:injur|wound|bruis|sprain)\\w*|you(?:'re| are) (?:hurt|injured|bleeding|wounded)|blood (?:runs|drips|seeps|wells|soaks))\\b"].map((x) => new RegExp(x, "i"));
+  const ACHES = new RegExp(`\\b(?:sore|aching|stiff|painful) (?:[a-z]+ )?(?:${PART})\\b|\\b(?:${PART}) (?:[a-z']+ ){0,2}?(?:ache|aches|aching|sore|stiff|burn|burns|burning)\\b|\\b(?:exhausted|starving|in pain|injur(?:y|ies|ed))\\b`, "i");
+  function phantom(S, text, fresh) {
+    const mine = S.body.injuries.map((w) => w.name).join(" "), same = { palm: "hand", thumb: "finger", knuckle: "finger", leg: "knee|ankle", foot: "ankle", feet: "ankle", hand: "hand|finger", finger: "finger|hand", spine: "back", side: "rib" };
+    for (const line of String(text).split(/(?<=[.!?])\s+|\n+/)) {
+      if (/\b(?:no|not|never|nothing|without|unhurt|uninjured|neither)\b|n['\u2019]t\b/i.test(line)) continue;
+      const plain = line.replace(/\u2019/g, "'");
+      for (const re of TELLS) {
+        const m = re.exec(plain); if (!m) continue;
+        const part = (m[1] || "").toLowerCase().replace(/s$/, "");
+        if (!part ? mine : new RegExp(same[part] || part, "i").test(mine)) continue;
+        if (part && !fresh && /^(?:hand|finger|thumb|knuckle|palm|toe|foot|feet|cheek|lip)$/.test(part) && /\b(?:cold|wind|freez\w*|chill|numb\w*)\b/i.test(plain)) continue;
+        return m[0];
+      }
+      const a = fresh && ACHES.exec(plain); if (a) return a[0];
+    }
+    return "";
+  }
+  // Adds any new injury the telling left out, in the game's own words
+  function complete(S, text, events) {
+    const HURT = /wrench|twist|sprain|bruis|cut|slic|gash|burn|sear|sting|blister|pull|strain|tear|tore|frost|numb|white|hurt|pain|throb|swell|swoll|ache|bleed|blood|scrap/i, PLACE = { knee: /knee/i, ankle: /ankle/i, ribs: /rib/i, hip: /hip\b/i, hand: /\b(?:hand|palm)/i, fingers: /finger|thumb|knuckle/i, back: /\b(?:your|lower) back\b/i };
+    const left = events.filter((e) => e.type === "injury" && !Object.entries(PLACE).some(([k, re]) => new RegExp("You have [^.]*\\b(?:" + k + "|" + (k === "back" ? "back muscle" : k) + ")\\b").test(e.text) && String(text).split(/(?<=[.!?])\s+/).some((x) => re.test(x) && HURT.test(x))));
+    return left.length ? text.trim() + "\n\n" + left.map((e) => e.text).join(" ") : text;
+  }
+
+  // Real names on the player's map, for the referee: so "head for Echo Mountain" can be understood. Only what they've seen
+  function named(S) {
+    const L = Engine.loc(S), here = Engine.cellAt(S).i, know = Engine.oriented(S, Engine.env(S)), at = new Map(Object.entries(S.seen).map(([k, i]) => [i, k.split(",").map((v) => (+v + 0.5) * L.cell)]));
+    return (L.labels || []).map(([kind, name, squares]) => {
+      const d = squares.filter((i) => at.has(i)).map((i) => { const [y, x] = at.get(i); return { x: x - S.believed.x, y: y - S.believed.y, m: Math.hypot(x - S.believed.x, y - S.believed.y) }; }).sort((a, b) => a.m - b.m)[0];
+      return d && { name, kind, right_here: squares.includes(here), rough_direction: know ? dirName(d.x, d.y) : "unsure", rough_distance_miles: +(d.m / 1609).toFixed(1) };
+    }).filter(Boolean).sort((a, b) => a.rough_distance_miles - b.rough_distance_miles).slice(0, 10);
+  }
+
   // Everything the AI is allowed to know about the moment
   function perceive(S) {
     const e = Engine.env(S), c = Engine.cellAt(S), nb = Engine.neighbors(S, c.r, c.c), know = Engine.oriented(S, e), lm = Engine.landmarkAt(S, c), st = Engine.site(S), cv = Engine.cover(S), w = weather(S), b = body(S);
@@ -64,10 +103,10 @@ const Senses = (() => {
       knows_compass_directions: know, remembered_landmarks: far, sense_of_position: S.err < 200 ? "fairly sure where they are" : S.err < 700 ? "only a rough idea" : "badly lost",
       camp_here: { shelter: cv.rain > 0.7 ? "a solid shelter" : cv.rain > 0.4 ? "a rough shelter" : cv.wind > 0.2 ? "a little cover" : "none", bed: cv.ground > 0.5 ? "a thick dry bed" : cv.ground > 0.2 ? "a thin layer" : "bare ground",
         fire: st?.fire > 0 ? `burning, about ${Engine.span(Engine.burnMins(st, st.fuel))} of wood on it` : "none", spare_wood: st?.wood > 5 ? `about ${Engine.span(Engine.burnMins(st, st.wood))} of burning` : "none", ground_signal: st?.signal > 0.5 ? "big and clear" : st?.signal > 0.1 ? "weak" : "none" },
-      body: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.word])), clothes: S.wet > 0.6 ? "soaked" : S.wet > 0.35 ? "wet" : S.wet > 0.15 ? "damp" : "dry",
+      body: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.word])), injuries: S.body.injuries.length ? S.body.injuries.map((w) => ({ injury: w.name, cause: w.how || "happened earlier in this run", at: w.min ? Story.clock(w.min) : null, treated: w.treated })) : "none: the player is unhurt", clothes: S.wet > 0.6 ? "soaked" : S.wet > 0.35 ? "wet" : S.wet > 0.15 ? "damp" : "dry",
       carrying: S.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty })), safe_water_liters: +S.water.toFixed(1), untreated_water_liters: +S.raw.toFixed(1), foraged_food: S.forage > 0,
       materials_nearby: Rules.MATERIALS.filter((m) => Engine.available(S, m)), searchers_close_now: S.search.window ? (S.search.window.kind === "air" ? "a helicopter can be heard" : "distant shouts or whistles") : null,
     };
   }
-  return { body, weather, headline, perceive, dirName };
+  return { body, weather, headline, perceive, named, phantom, complete, dirName };
 })();

@@ -119,11 +119,37 @@ const Engine = (() => {
     s.health = clamp(low - 4 * Math.max(0, body.filter((x) => x < 50).length - 1), 0, 100);
     return s;
   }
-  function hurt(S, type, sev, out) {
+  // Every injury has a cause the player can see. how: what just happened, told with the injury and remembered with it
+  function hurt(S, type, sev, out, how) {
     const names = { cut: "a cut on your hand", fall: pick(S, ["a wrenched knee", "a twisted ankle", "bruised ribs", "a badly bruised hip"]), burn: "a burn on your fingers", strain: "a pulled back muscle", cold_hands: "numb, frost-nipped fingers" };
-    const w = { type, name: names[type] || "an injury", sev: clamp(sev, 0.05, 1), bleed: type === "cut" ? sev * 1.2 : type === "fall" && sev > 0.5 ? sev : 0, treated: false };
+    const w = { type, name: names[type] || "an injury", sev: clamp(sev, 0.05, 1), bleed: type === "cut" ? sev * 1.2 : type === "fall" && sev > 0.5 ? sev : 0, treated: false, how, min: S.min };
     S.body.injuries.push(w);
-    out?.push({ type: "injury", text: `You have ${w.name}${sev > 0.55 ? ", and it's bad" : sev < 0.25 ? ", but it's minor" : ""}.` });
+    out?.push({ type: "injury", text: `${how} You have ${w.name}${sev > 0.55 ? ", and it's bad" : sev < 0.25 ? ", but it's minor" : ""}.` });
+  }
+  // What went wrong, from what they were doing and the conditions right then
+  function cause(S, type, effect, slope = 0) {
+    const e = env(S);
+    if (type === "cold_hands") return "Working bare-handed in the freezing air, you lose the feeling in your fingers.";
+    if (type === "burn") return effect === "fire" ? "A flame catches your fingers as you work at the fire." : "You reach too close to the fire.";
+    if (type === "strain") return effect === "move" ? "You lurch to catch your balance, and something pulls in your back." : "You heave at a heavy load, and something pulls in your back.";
+    if (type === "cut") return effect === "forage" ? "You reach into the brush, and a broken stem slices your hand." : effect === "gather_wood" ? "A branch snaps, and the sharp end rakes across your hand." : "Your hand slips as you work, and a sharp edge slices it.";
+    if (e.light < 0.2) return "In the dark you don't see the drop in the ground, and you fall hard.";
+    if (Math.abs(slope) > 0.25) return "The steep ground slides out from under you, and you fall hard.";
+    if (e.ground > 0.1) return "Your foot breaks through the snow into a gap underneath, and you fall hard.";
+    if (e.kind !== "none") return "Your boot skids on the wet ground, and you fall hard.";
+    return S.body.fatigue > 60 ? "You're worn out. You catch your toe on a root and fall hard." : "You catch your foot on a hidden root and fall hard.";
+  }
+  // Whether this action could really cause this injury here. The referee names the risks, and some don't fit
+  const RISKY = { cut: ["shelter", "insulate_ground", "gather_wood", "fire", "craft", "trap", "signal", "forage", "other"], fall: ["move", "scout", "gather_wood", "collect_water", "forage", "shelter", "signal", "trap", "other"],
+    strain: ["move", "gather_wood", "shelter", "insulate_ground", "signal", "other"], burn: ["fire", "feed_fire", "melt_snow", "treat_water", "dry_clothes", "other"],
+    cold_hands: ["shelter", "insulate_ground", "insulate_clothes", "gather_wood", "fire", "collect_water", "melt_snow", "forage", "trap", "signal", "craft", "other"] };
+  function couldHappen(S, type, effect) {
+    if (type === "smoke") return effect === "fire" || site(S)?.fire > 0;
+    if (type === "soaking") return nearStream(S) || env(S).kind !== "none" || env(S).ground > 0.03;
+    if (!RISKY[type]?.includes(effect)) return false;
+    if (type === "burn") return effect === "fire" || site(S)?.fire > 0;
+    if (type === "cold_hands") { const e = env(S); return Weather.feels(e.temp, e.wind * e.cv.wind) < -4; }
+    return true;
   }
   const mobility = (S) => clamp(1 - S.body.injuries.reduce((m, w) => Math.max(m, w.type === "fall" || w.type === "strain" ? w.sev * (w.treated ? 0.6 : 0.95) : 0), 0), 0.12, 1);
 
@@ -192,7 +218,7 @@ const Engine = (() => {
     if (e.kind === "snow" && !S.sim) S.snow += (e.precip * 0.01) * h; // about 1 cm of snow per mm of water
     else if (e.temp > 2 && !S.sim) S.snow = Math.max(0, S.snow - (0.0006 * (e.temp - 2) + 0.0008 * e.precip) * h);
     // Frost-nip: NWS puts exposed-skin frostbite within 30 minutes near a wind chill of -28 °C
-    if (Weather.feels(e.temp, e.wind * e.cv.wind * (a.still ? 1 - cover(S).wind : 1)) < -27 && rnd(S) < 0.12 * h && !b.injuries.some((w) => w.type === "cold_hands")) hurt(S, "cold_hands", 0.3, out);
+    if (Weather.feels(e.temp, e.wind * e.cv.wind * (a.still ? 1 - cover(S).wind : 1)) < -27 && rnd(S) < 0.12 * h && !b.injuries.some((w) => w.type === "cold_hands")) hurt(S, "cold_hands", 0.3, out, "The wind is so bitterly cold that your fingers go white and numb.");
     for (const k in S.sites) {
       const s = S.sites[k];
       if (s.fire > 0) {
@@ -367,7 +393,7 @@ const Engine = (() => {
     const W = L.n * L.cell - 1;
     const slip = () => {
       const mind = scores(S).mind, fall = (0.0014 + Math.max(0, Math.abs(slope) - 0.25) * 0.05) * (1 + 3 * (1 - light)) * (1 + S.body.fatigue / 60) * (1.6 - mind / 160) * pace * (e.kind === "none" ? 1 : 1.3) * (on ? 0.55 : 1) * (mins / 10);
-      if (rnd(S) < fall) hurt(S, "fall", 0.1 + rnd(S) ** 2.5 * 0.6, out);
+      if (rnd(S) < fall) hurt(S, "fall", 0.1 + rnd(S) ** 2.5 * 0.6, out, cause(S, "fall", "move", slope));
     };
     if (S.sim) { S.simDist = (S.simDist || 0) + go * light; S.simBlind = (S.simBlind || 0) + (mins / 60) * Math.max(0, 1 - 2 * Math.max(e.light, best(S, "light"))); slip(); return { speed }; } // judging: distance and risk count, hidden ground doesn't. In the dark you'd walk past a road or landmark
     if (nx < 0 || ny < 0 || nx > W || ny > W) {
@@ -490,6 +516,10 @@ const Engine = (() => {
       let why = out.slice(mark).some((x) => x.stop) ? "something_noticed" : out.slice(mark).some((x) => x.type === "injury") ? "injury" : null;
       if (!why && left >= 15) {
         for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { why = "condition_" + k; b0[k] = R.band(s[k]); break; }
+        if (why === "condition_injury") { // say which one, and why it's worse
+          const b = S.body, bled = b.injuries.filter((w) => w.bleed > 0).sort((x, y) => y.bleed - x.bleed)[0], w = R.score("blood", b.blood) <= s.injury && bled || b.injuries.slice().sort((x, y) => y.sev - x.sev)[0], it = w.name.replace(/^an? /, "");
+          out.push({ type: "worse", text: w === bled ? `You've lost a lot of blood from the ${it}.` : `The ${it} from earlier ${/ribs|fingers/.test(it) ? "are" : "is"} getting worse with all this moving around.` });
+        }
         if (!why && !sleep && e.kind !== "none" && e0.kind === "none" && e.precip > 0.3) why = "weather";
         if (!why && !sleep && e.phase !== "day" && e0.phase === "day" && a.effect !== "rest") why = "darkness";
         if (!why && sleep && S.body.core < 35.6 && t.t.net < 0) why = "woke_cold";
@@ -505,10 +535,10 @@ const Engine = (() => {
     }
     outcome(S, a, res, out);
     const base = { cut: 0.05, fall: 0.05, burn: 0.04, smoke: 0.08, soaking: 0.12, strain: 0.04, cold_hands: 0.05 };
-    for (const h of a.hazards) if (rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
-      if (h === "soaking") { S.wet = clamp(S.wet + 0.35, 0, 1); out.push({ type: "wet", text: "You end up soaked." }); }
+    for (const h of a.hazards) if (couldHappen(S, h, a.effect) && rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
+      if (h === "soaking") { S.wet = clamp(S.wet + 0.35, 0, 1); out.push({ type: "wet", text: nearStream(S) ? "You lose your footing at the water's edge and end up soaked." : "Kneeling and crawling in the wet, you soak through your clothes." }); }
       else if (h === "smoke") out.push({ type: "smoke", text: "Smoke stings your eyes and sets you coughing." });
-      else hurt(S, h, 0.1 + rnd(S) ** 2 * 0.45, out);
+      else hurt(S, h, 0.1 + rnd(S) ** 2 * 0.45, out, cause(S, h, a.effect));
     }
     return res;
   }
@@ -634,7 +664,7 @@ const Engine = (() => {
       if (b.core < 36) b.core = Math.max(b.core, F.cold); else b.core = Math.min(b.core, F.hot);
       b.water = Math.min(b.water, F.water * b.mass); b.blood = Math.min(b.blood, F.blood); b.fatigue = Math.min(b.fatigue, 80); for (const w of b.injuries) w.bleed *= 0.3;
       f.woke = S.min; delete S.out; S.err = clamp(S.err + 40, 0, 4000); S.along = null;
-      out.push({ type: "wake", text: "Air. You drag it in, and it hurts, and you're back." }); return done("awake");
+      out.push({ type: "wake", text: "Air. You drag it in, and you're back." }); return done("awake");
     }
     if (o.used < o.tries) { out.push({ type: "deeper", text: "You almost surface. Then it closes over you again." }); return done("deeper"); }
     S.status = "dead"; S.cause = o.cause; delete S.out; out.push({ type: "end", stop: true, text: `You don't wake. In the end, it's ${S.cause}.` }); return done("dead");

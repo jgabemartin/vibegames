@@ -57,7 +57,7 @@ The recent weather is for the place named in your story. Weather saved with the 
 
 ### Every run is different
 
-- You always start healthy, fed, rested, dry and unhurt.
+- You always start healthy, fed, rested, dry and unhurt. If you get hurt during a run, the game says what caused it at that moment, and Claude's telling is checked for injuries you don't have.
 - The trip changes: hiking, snowshoeing, cross-country skiing, snowmobiling, mountain biking, ice fishing, birdwatching and more, to suit the place, season and snow. So does how you got lost, and why you went. The game remembers your last few stories and avoids repeating them.
 - Clouds or a snow squall can be the cause only if that morning's real weather had them.
 - You start somewhere new each time, off any trail and a hard walk from a plowed road. The game remembers your last 12 starts on each piece of terrain and keeps at least 1 km (0.6 miles) away from them when it can.
@@ -99,7 +99,7 @@ If your warmth, water or blood falls critically low, you black out instead of dy
 - **Conditions:** the weather in a word or two (such as Clear, Light rain or Heavy snow), with a picture of the light, sun or moon, cloud, wind, fog, rain and snow as you'd see them now, with gauges for daylight, light and wind.
 - **Status panel:** the hours left, the day and the time, how you feel, what's around you, your camp and your pack. Your exact body temperature stays hidden until the end.
 - **Story:** what happens, and where you type.
-- **Map:** fills in as you see the land, farther from high ground in clear weather. It shows where you *think* you are. The circle shows how unsure you are.
+- **Map:** fills in as you see the land, farther from high ground in clear weather. It shows where you *think* you are. The circle shows how unsure you are. Red contour lines show the shape of the land you've seen, with heights in feet: lines close together mean steep ground. Mountains, passes, lakes, rivers, creeks and waterfalls you've seen carry their real names, and more fit as you zoom in. Zoom with the **+** and **−** buttons, the mouse wheel or a pinch, drag to look around, and press **Fit** to see it all again. The true map in the debrief zooms too (hold Ctrl to use the wheel there).
 
 On a phone, these are three tabs: Story, Status and Map.
 
@@ -118,7 +118,7 @@ Decision quality is judged on what you could have known at the time, not on luck
 - **Weather:** real hourly records from [Open-Meteo](https://open-meteo.com/). The forecast you remember is the real one from the day before, mistakes included.
 - **Sun and moon:** calculated for the terrain and date, using NOAA's method for the sun.
 - **Land:** real elevations in all four pieces of terrain. Trails, logging roads, lakes, lean-tos, trailheads and the fire lookout come from OpenStreetMap, and forest type comes from USGS satellite maps. Creeks are worked out from the slopes and checked against mapped ones.
-- **Not a real map:** everything is rounded to 250 m squares, the map shows no names, and some landmarks are invented (such as the cabins, boulders and hollow trees). The opening story names a real place, but the land, and the way to the road, aren't that place's. Never use it to find your way.
+- **Not a real map:** everything is rounded to 250 m squares, and some landmarks are invented (such as the cabins, boulders and hollow trees). The opening story names a real place, but the land, the names on the map and the way to the road belong to the piece of terrain being used, not that place. Never use it to find your way.
 - **Passing out:** the chances of waking are made up for play. In real life, people this cold, dry or hurt often don't wake without help.
 - **Near-death experiences:** what you see is drawn at random, using how often people report each part in published studies. Peace, leaving the body, a bright light and altered time are the most common. About 1 in 7 turns frightening. Most people who come close to death report nothing like this, and the game doesn't claim to know what these experiences are.
 - **Body:** simplified models. Some limits come from the sources below; others were chosen to play well. `rules-v1.0.js` says which is which.
@@ -168,6 +168,7 @@ None of them reviewed or endorsed this game.
 - `location-rainier-v1.0.js`, `location-stevens-v1.0.js`, `location-adirondacks-v1.0.js` (Saranac Lake), `location-whiteface-v1.0.js`: the land
 - `weather-saved-v1.0.js` (Mount Rainier) and the other `weather-saved-` files: weather for offline play
 - `story-v1.0.js`, `senses-v1.0.js`: origin stories, built-in text, and what the player can perceive
+- `names-v1.0.js`: real names of peaks, lakes and creeks, made by `tools/fetch-names.mjs`
 - `map-v1.0.js`, `sky-v1.0.js`, `sfx-v1.0.js`: the map, the sky picture and the sounds
 - `fire-loop-v1.0.js`, `creek-loop-v1.0.js`: the campfire and creek recordings, packed so they play from disk
 - `sounds/`: the original recordings
@@ -180,6 +181,6 @@ For a new version, rename the folder and the `-v1.0` files, then update `VERSION
 
 These need [Node.js](https://nodejs.org/).
 
-- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `rulings`, `method`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
 - `node tools/test-referee.mjs`: sends 48 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.

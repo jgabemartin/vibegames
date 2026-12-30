@@ -105,7 +105,7 @@
     const s1 = Engine.scores(S);
     if (S.status === "play") { if (Object.keys(alarm0).some((k) => Rules.band(s1[k]) > Rules.band(alarm0[k]) && Rules.band(s1[k]) >= 3)) Sfx.warn(); else if (t.events.some((e) => ["searchers", "landmark"].includes(e.type))) Sfx.notice(); }
     const plain = () => Story.narrate(S, t);
-    if (useAI) { const st = stream("story"); try { st.done(await ai.narrate(S, text, t, st.on)); } catch (e) { st.done(plain()); if (!e.kind) console.error(e); } } else say("story", plain());
+    if (useAI) { const st = stream("story"); try { st.done(Senses.complete(S, await ai.narrate(S, text, t, st.on), t.events)); } catch (e) { st.done(plain()); if (!e.kind) console.error(e); } } else say("story", plain());
     if (S.status !== "play") await finish(); else if (S.out) await goUnder(useAI); else if (S.practice) choices();
   }
 
@@ -120,11 +120,11 @@
     S.out.told = true; save(); choices();
   }
   async function comeBack(text, useAI) {
-    const t = Engine.revive(S), plain = Story.back(t);
+    const t = Engine.revive(S), whole = (x) => (t.result === "awake" ? Senses.complete(S, x, t.events) : x), plain = whole(Story.back(t));
     for (const e of t.events) S.log.push({ min: S.min, text: e.text });
     save(); if (t.result === "awake") Sfx.wake();
     refresh(); $("choices").hidden = true;
-    await tell(t.result === "deeper" ? "vision" : "story", plain, useAI, (on) => ai.back(S, text, t, on));
+    await tell(t.result === "deeper" ? "vision" : "story", plain, useAI, async (on) => whole(await ai.back(S, text, t, on)));
     if (S.status !== "play") await finish(); else if (S.out || S.practice) choices();
   }
   const HOLDS = ["Move one finger, then the next", "Listen for someone saying your name", "Feel for the cold ground under your back"];
@@ -207,7 +207,7 @@
     $("deb").innerHTML = `<h2>${TITLES[S.status]}</h2><p class="story">${esc(S.closed || "")}</p>
       <div class="score"><div class="big">${T.total}</div>${row("Decisions", T.decision, 40)}${row("Objective", T.objective, 30)}${row("Condition", T.condition, 30)}</div><p>${luck} Your decision quality was ${T.dq} out of 100.</p>
       <div class="cols"><div><h3>Your best decisions</h3><ul>${D.slice(0, 3).map(item).join("") || "<li>No big decisions to judge.</li>"}</ul></div><div><h3>Your riskiest decisions</h3><ul>${D.length > 3 ? D.slice(-3).reverse().map(item).join("") : "<li>Too few to compare.</li>"}</ul></div></div>
-      <h3>The real map</h3><canvas id="truemap" role="img" aria-label="The true map with your actual route"></canvas><p class="fine">The solid line is where you walked. The dotted line is where you thought you were. Plowed roads are red, old logging roads solid brown, trails dashed. You covered ${(S.walked / 1609).toFixed(1)} miles.</p>
+      <h3>The real map</h3><canvas id="truemap" role="img" aria-label="The true map with your actual route"></canvas><p class="fine">The solid line is where you walked. Plowed roads are yellow, contour lines red with heights in feet, old logging roads solid brown, trails dashed. The land and its names are real, from near ${Engine.loc(S).place}. You covered ${(S.walked / 1609).toFixed(1)} miles.</p>
       <div class="cols"><div><h3>What you couldn't see</h3><ul>${S.firstPlan ? `<li>You first chose to ${S.firstPlan === "stay" ? "stay and wait" : "hike out"}. ${S.origin.who === "nobody" ? "Nobody knew where you were, so hiking out usually gave better odds." : Engine.loc(S).ringed ? "Someone was going to miss you, but roads ring these woods, so staying and hiking out gave about the same odds." : "Someone was going to miss you, so staying usually gave better odds."}</li>` : ""}<li>This was real weather from ${date(S.startMin)} to ${date(S.min)}: ${Story.F(Math.min(...cut(S.w.temp)))} to ${Story.F(Math.max(...cut(S.w.temp)))}°F, gusts to ${Math.round(Math.max(...cut(S.w.gust)) * 2.237)} mph, and ${(rain / 25.4).toFixed(1)} inches of rain or melted snow.</li>
         <li>Your lowest body temperature was ${(S.coreLow * 1.8 + 32).toFixed(1)}°F.</li><li>${q.alarm === null ? "Nobody ever reported you missing." : q.alarm > S.min ? "Nobody had reported you missing yet." : `You were reported missing after about ${Math.round((q.alarm - S.startMin) / 60)} hours. Searchers went out ${heard} time${heard === 1 ? "" : "s"}.`}</li>
         ${(S.faints || []).map((f) => `<li>You passed out on ${at(f).replace("Day", "day")}, from ${f.cause}. ${f.woke ? `You came round about ${f.woke - f.min} minutes later.` : T.won ? "You were still out when they found you." : "You didn't come round."}</li>`).join("")}
