@@ -1,7 +1,7 @@
 // Survival!: the Whiteface location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
 // Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
-// Names are left out and some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
+// Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
 const LOC_WHITEFACE = {"id":"whiteface","name":"Whiteface Mountain backcountry, New York","lat":44.385,"lon":-73.97,"n":60,"cell":250,"baseElev":650,"canopySnowM":0.45,
 "elev":[
  511, 519, 526, 533, 541, 539, 521, 502, 487, 489, 518, 529, 541, 507, 492, 498, 514, 521, 524, 512, 528, 523, 526, 535, 535, 536, 536, 535, 532, 532, 588, 556, 504, 473, 439, 429, 454, 441, 448, 464, 476, 491, 493, 495, 499, 493, 511, 523, 564, 576, 538, 526, 517, 513, 493, 487, 515, 525, 544, 541,

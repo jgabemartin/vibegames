@@ -76,7 +76,11 @@ body.out #chat { background: radial-gradient(ellipse at 50% 40%, #1c2622, #070a0
 #choices p { width: 100%; margin: 0; font-weight: 600; }
 
 #map { display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
-#mapc { flex: 1; width: 100%; min-height: 0; display: block; }
+.mapbox { position: relative; } #map .mapbox { flex: 1; min-height: 0; }
+.mapbox canvas:focus-visible { outline: 3px solid var(--ember); outline-offset: -3px; }
+#mapc { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.zoom { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
+.zoom button { width: 40px; height: 40px; padding: 0; background: rgba(240,232,208,.94); color: var(--ink); border: 1px solid #a79b78; font-size: 22px; line-height: 1; } .zoom button:last-child { font-size: 14px; }
 #mapnote { margin: 0; padding: 9px 14px; color: var(--ink); font-size: 14px; border-top: 1px solid #cbbf9d; }
 
 dialog { background: var(--moss); color: var(--fog); border: 1px solid var(--line); border-radius: 8px; width: min(660px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 24px 26px; overflow-y: auto; }

@@ -1,7 +1,7 @@
 // Survival!: the Adirondacks location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
 // Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
-// Names are left out and some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
+// Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
 const LOC_ADIRONDACKS = {"id":"adirondacks","name":"Adirondack backcountry, New York","lat":44.1187,"lon":-74.1388,"n":60,"cell":250,"baseElev":650,"canopySnowM":0.45,
 "elev":[
  642, 649, 644, 658, 715, 732, 707, 691, 668, 650, 636, 640, 633, 625, 613, 624, 630, 635, 650, 684, 753, 725, 717, 791, 832, 868, 907, 951,1016,1104,1123,1063,1020,1025,1035,1059,1004, 979,1017, 974, 915, 890, 935, 921, 877, 823, 784, 726, 724, 699, 723, 732, 699, 737, 826, 909, 907, 976,1063,1110,

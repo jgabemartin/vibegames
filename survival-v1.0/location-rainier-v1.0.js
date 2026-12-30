@@ -1,7 +1,7 @@
 // Survival!: the Rainier foothills location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
 // Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
-// Names are left out and some landmarks are invented, so this is no use as a real map. 40 x 40 squares of 250 m, row 0 in the north.
+// Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. 40 x 40 squares of 250 m, row 0 in the north.
 const LOC_RAINIER = {"id":"rainier","name":"Rainier foothills, Washington","lat":46.7035,"lon":-121.9,"n":40,"cell":250,"baseElev":1000,"canopySnowM":0.45,
 "elev":[
  569, 572, 586, 577, 579, 599, 599, 588, 590, 596, 593, 607, 630, 664, 748, 741, 769, 819, 838, 810, 819, 809, 741, 731, 745, 843, 975,1137,1231,1295,1277,1204,1087, 939, 908, 852, 816, 831, 922, 970,

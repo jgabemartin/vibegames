@@ -122,7 +122,7 @@ const rows = (a, w) => Array.from({ length: N }, (_, r) => a.slice(r * N, r * N 
 const out = `// Survival!: the ${P.label} location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
 // Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
-// Names are left out and some landmarks are invented, so this is no use as a real map. ${N} x ${N} squares of 250 m, row 0 in the north.
+// Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. ${N} x ${N} squares of 250 m, row 0 in the north.
 const ${P.variable} = ${JSON.stringify({ ...P.head, lat: t.lat0, lon: t.lon0, n: N, cell: t.cell, baseElev: P.baseElev, canopySnowM: 0.45 }).slice(0, -1)},
 "elev":[
 ${rows(E, 4).join(",\n")}

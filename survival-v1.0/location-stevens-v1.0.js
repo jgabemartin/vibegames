@@ -1,7 +1,7 @@
 // Survival!: the Stevens Pass location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
 // Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
-// Names are left out and some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
+// Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. 60 x 60 squares of 250 m, row 0 in the north.
 const LOC_STEVENS = {"id":"stevens","name":"Stevens Pass backcountry, Washington","lat":47.7,"lon":-121.06,"n":60,"cell":250,"baseElev":1250,"canopySnowM":0.45,
 "elev":[
 1026,1159,1269,1323,1400,1460,1580,1650,1621,1484,1283,1231,1268,1344,1429,1583,1597,1416,1270,1293,1473,1493,1397,1207,1110,1135,1273,1391,1433,1445,1526,1508,1442,1376,1290,1166,1052, 982, 962, 996,1036,1058,1063,1046,1081,1184,1188,1136,1043, 958, 915, 905, 945, 997,1020,1100,1185,1168,1180,1134,
