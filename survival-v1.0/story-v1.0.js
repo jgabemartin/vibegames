@@ -109,7 +109,7 @@ const Story = (() => {
     let S, fair = false;
     for (let k = 0; k < 10 && !fair; k++) {
       const s0 = { rng: (seed + k * 7919) | 0 }, r = () => Engine.rnd(s0);
-      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot, past), st = Land.start(L, r, difficulty, avoid);
+      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot, past), against = L.boat ? [11, 13, 15].reduce((m, i) => m + weather.wind[i] * Math.cos(((weather.dir[i] - Engine.bearing(L.boat.shore)) * Math.PI) / 180), 0) / 3 : 0, st = Land.start(L, r, difficulty, avoid, against);
       o.hint = st.hints[Math.floor(r() * st.hints.length)]; // always, so hiking out is a real choice
       o.go = st.go;
       const l = Astronomy.day(L.lat, L.lon, weather.start, weather.offset), startMin = Math.round((l.sunset - 60 * (2.2 + r() * 1.8)) / 5) * 5;
@@ -225,7 +225,8 @@ const Bots = (() => {
   function goer(S, q) {
     if (S.boat?.afloat) {
       const e = Engine.env(S), h = S.found[Engine.loc(S).boat.harbor], ang = Math.atan2(h.x - S.believed.x, -(h.y - S.believed.y)); // only makes for the creek when it isn't straight into the wind
-      return aboard(S, Math.cos(ang - (e.dir * Math.PI) / 180) * e.wind < 6, q);
+      const off = Math.cos(((e.dir - Engine.bearing(Engine.loc(S).boat.shore)) * Math.PI) / 180) * e.wind; // or when a gale off the land would carry them out
+      return aboard(S, off < 9 && Math.cos(ang - (e.dir * Math.PI) / 180) * e.wind < 6, q);
     }
     const e = Engine.env(S), b = basics(S, q); if (b) return b;
     if (e.phase === "night" || Engine.minutesToDark(S) < 75) return camp(S, q) || (S.body.sleepDebt > 1.5 ? { effect: "sleep", minutes: 180 } : { effect: "rest", minutes: 60, mets: 1.3 });
