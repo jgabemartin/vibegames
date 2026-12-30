@@ -97,7 +97,7 @@ input:not([type="checkbox"]), select { display: block; width: 100%; margin-top: 
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
 #start-msg { min-height: 1.4em; margin: 6px 0; color: var(--ember); }
 #resume { width: 100%; margin: 6px 0 16px; }
-.areas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px; }
+.areas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
 .area { display: flex; flex-direction: column; padding: 0 0 14px; background: var(--moss2); color: var(--fog); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; text-align: left; font-weight: 400; }
 .area:hover, .area:focus-visible { border-color: var(--ember); filter: none; }
 .area canvas { width: 100%; height: 150px; margin-bottom: 12px; }

@@ -28,16 +28,25 @@ const Senses = (() => {
       wind: w < 1 ? "still" : w < 3 ? "a light breeze" : w < 6 ? "a steady wind" : w < 10 ? "a strong wind" : "a punishing wind", gusty: e.gust * e.cv.wind > 9,
       falling: e.kind === "none" ? "nothing falling" : (e.precip < 0.6 ? "light " : e.precip < 2.5 ? "steady " : "heavy ") + e.kind,
       sky: e.phase === "night" && e.cloud < 60 ? (e.moonUp ? "broken clouds with moonlight" : "stars between clouds") : e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "low, solid clouds",
-      seeing: e.vis < 400 ? "thick fog, a few steps of view" : e.vis < 2000 ? "misty, short views" : "clear air", change: e.trend < -2.5 ? "the air feels like worse weather is coming" : e.trend > 2.5 ? "it seems to be clearing" : "no obvious change",
-      light: e.light > 0.6 ? "good light" : e.light > 0.35 ? "dim light" : e.light > 0.12 ? "very little light" : "near darkness", phase: e.phase, snow: inches < 1 ? "no snow on the ground" : `about ${inches} inches of snow`,
+      seeing: e.blown && e.vis < 2000 ? (e.vis < 400 ? "blowing snow, a few steps of view" : "blowing snow, short views") : e.vis < 400 ? "thick fog, a few steps of view" : e.vis < 2000 ? "misty, short views" : "clear air", change: e.trend < -2.5 ? "the air feels like worse weather is coming" : e.trend > 2.5 ? "it seems to be clearing" : "no obvious change",
+      light: e.light > 0.6 ? "good light" : e.light > 0.35 ? "dim light" : e.light > 0.12 ? "very little light" : "near darkness", phase: e.phase, snow: S.boat?.afloat ? "snow driving over the water" : inches < 1 ? "no snow on the ground" : `about ${inches} inches of snow`,
       feels: e.temp, chill: Story.F(Weather.feels(e.temp, w)),
     };
+  }
+
+  // The boat, for the panel and the AI. null when a run has none
+  function boat(S) {
+    const B = S.boat; if (!B) return null; if (!B.afloat) return { where: Engine.boatHere(S) ? "pulled up on the beach here" : "left behind on the shore" };
+    const H = Engine.waves(S), e = Engine.env(S), near = Engine.nearestLand(S), know = Engine.oriented(S, e), L = Engine.loc(S);
+    return { where: "out on the open lake", state: B.over ? "swamped: you're in the water, holding on to the hull" : B.water < 0.08 ? "nearly dry inside" : B.water < 0.35 ? "a few inches of water in it" : B.water < 0.65 ? "about a third full of water, heavy" : "more than half full, wallowing",
+      waves: H < 0.3 ? "a short chop" : H < 0.7 ? "steep little waves, up to your knees" : H < 1.3 ? "waves about 3 feet high" : H < 2 ? "waves 4 to 6 feet high" : "waves higher than your head",
+      wind_pushes_you: know ? dirName(-Math.sin((e.dir * Math.PI) / 180), Math.cos((e.dir * Math.PI) / 180)) : "unsure", shore: B.sighted ? `in sight${know ? ", to the " + dirName(near.x - S.pos.x, near.y - S.pos.y) : ""}` : `out of sight, somewhere to the ${L.boat.shore}` };
   }
 
   // The weather in a word or two, for the panel: what's falling comes first, then fog, then cloud
   function headline(S) {
     const e = Engine.env(S), w = weather(S), cap = (t) => t.charAt(0).toUpperCase() + t.slice(1), sky = e.cloud < 25 ? "clear" : e.cloud < 60 ? "partly cloudy" : e.cloud < 90 ? "mostly cloudy" : "overcast";
-    const fog = e.vis < 400 ? "thick fog" : e.vis < 2000 ? "mist" : "", hard = e.precip < 0.6 ? "light " : e.precip < 2.5 ? "" : "heavy ", fall = e.kind === "none" ? "" : e.kind === "snow" && blizzard(S) ? "blizzard" : hard + { rain: "rain", snow: "snow", sleet: "sleet" }[e.kind];
+    const fog = e.blown && e.vis < 2000 ? "blowing snow" : e.vis < 400 ? "thick fog" : e.vis < 2000 ? "mist" : "", hard = e.precip < 0.6 ? "light " : e.precip < 2.5 ? "" : "heavy ", fall = e.kind === "none" ? "" : e.kind === "snow" && blizzard(S) ? "blizzard" : hard + { rain: "rain", snow: "snow", sleet: "sleet" }[e.kind];
     const main = fall || fog || sky, rest = [fall && fog, main !== sky && sky, w.temp].filter(Boolean);
     return { main: cap(main), rest: cap(rest.join(", ")) };
   }
@@ -93,14 +102,14 @@ const Senses = (() => {
       return { id, name: L.name, rough_direction: know ? dirName(p.x - S.believed.x, p.y - S.believed.y) : "unsure", rough_distance_miles: +(d / 1609).toFixed(1) };
     });
     const tk = Engine.trackAt(S, c), T = tk && Rules.TRACK[tk], L0 = Engine.loc(S), runs = tk ? Engine.trackWays(S, c.i).map((x) => { const dr = Math.floor(x.end / L0.n) - c.r, dc = (x.end % L0.n) - c.c; return `${x.elev > c.elev + 15 ? "uphill" : x.elev < c.elev - 15 ? "downhill" : "along the level"}${know ? " to the " + dirName(dc, dr) : ""}`; }) : [];
-    const track = tk ? `${e.ground > 0.08 ? T.snowy : T.name}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
+    const track = tk ? `${Engine.trackName(S, tk, e.ground > 0.08)}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
     const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S), water = Engine.creekDist(S);
     return {
       conscious: !S.out, time: { day: d + 1 - Math.floor(S.startMin / 1440), clock: Story.clock(S.min), hours_since_start: Math.round((S.min - S.startMin) / 60), part: w.phase, sunset_in_minutes: w.phase === "day" ? Math.round(left) : null },
       weather: { temperature: w.temp, wind: w.wind + (w.gusty ? ", gusting" : ""), falling: w.falling, sky: w.sky, view: w.seeing, light: w.light, trend: w.change },
-      place: { ground_cover: Engine.loc(S).cover_names?.[c.cover] || e.cv.name, slope: grade > 0.45 ? "very steep" : grade > 0.22 ? "steep" : grade > 0.1 ? "sloping" : "gentle", snow: w.snow, downhill_is: way(lo) || "clear from the slope", uphill_is: way(hi) || "clear from the slope",
-        creek: c.stream ? "a creek runs right here" : water < 250 && Engine.nearStream(S) ? "you can hear running water close by" : Engine.nearStream(S) ? "no running water, but a lake or pond is close by" : water < 350 ? "faint running water, some way off" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },
-      knows_compass_directions: know, remembered_landmarks: far, sense_of_position: S.err < 200 ? "fairly sure where they are" : S.err < 700 ? "only a rough idea" : "badly lost",
+      place: { ground_cover: Engine.loc(S).cover_names?.[c.cover] || e.cv.name, slope: S.boat?.afloat ? "flat water" : grade > 0.45 ? "very steep" : grade > 0.22 ? "steep" : grade > 0.1 ? "sloping" : "gentle", snow: w.snow, downhill_is: S.boat?.afloat ? "none" : way(lo) || "clear from the slope", uphill_is: S.boat?.afloat ? "none" : way(hi) || "clear from the slope",
+        creek: S.boat?.afloat ? "you are on the lake" : c.stream ? "a creek runs right here" : water < 250 && Engine.nearStream(S) ? "you can hear running water close by" : Engine.nearStream(S) ? "no running water, but a lake or pond is close by" : water < 350 ? "faint running water, some way off" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },
+      ...(S.boat ? { boat: boat(S) } : {}), knows_compass_directions: know, remembered_landmarks: far, sense_of_position: S.err < 200 ? "fairly sure where they are" : S.err < 700 ? "only a rough idea" : "badly lost",
       camp_here: { shelter: cv.rain > 0.7 ? "a solid shelter" : cv.rain > 0.4 ? "a rough shelter" : cv.wind > 0.2 ? "a little cover" : "none", bed: cv.ground > 0.5 ? "a thick dry bed" : cv.ground > 0.2 ? "a thin layer" : "bare ground",
         fire: st?.fire > 0 ? `${Engine.fireSize(st) === "banked" ? "banked low" : `a ${Engine.fireSize(st)} fire`}, about ${Engine.span(Engine.burnMins(st, st.fuel))} of wood on it` : Engine.coals(S) ? `hot coals, for about ${Engine.span(Math.max(5, Math.round(Engine.coals(S) / 5) * 5))}` : Engine.laid(S) ? "laid but not lit" : "none", spare_wood: st?.wood > 5 ? `about ${Engine.span(Engine.pileMins(st))} of burning` : "none", ground_signal: st?.signal > 0.5 ? "big and clear" : st?.signal > 0.1 ? "weak" : "none" },
       body: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.word])), injuries: S.body.injuries.length ? S.body.injuries.map((w) => ({ injury: w.name, cause: w.how || "happened earlier in this run", at: w.min ? Story.clock(w.min) : null, treated: w.treated })) : "none: the player is unhurt", clothes: S.wet > 0.6 ? "soaked" : S.wet > 0.35 ? "wet" : S.wet > 0.15 ? "damp" : "dry",
@@ -108,5 +117,5 @@ const Senses = (() => {
       materials_nearby: Rules.MATERIALS.filter((m) => Engine.available(S, m)), distant_animal: S.heard && S.min - S.heard.min <= 60 ? S.heard.what : null, searchers_close_now: S.search.window ? (S.search.window.kind === "air" ? "a helicopter can be heard" : "distant shouts or whistles") : null,
     };
   }
-  return { body, weather, headline, perceive, named, phantom, complete, dirName };
+  return { boat, body, weather, headline, perceive, named, phantom, complete, dirName };
 })();

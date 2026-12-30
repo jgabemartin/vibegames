@@ -1,9 +1,10 @@
 // Turns sampled elevations into a location file: works out where water would
 // flow, adds real trails, roads, creeks and land cover from fetch-map.mjs, and places the landmarks.
-// Usage: node build-location.mjs <rainier|stevens|adirondacks|whiteface> <terrain.json> <map.json> <out.js>
+// Usage: node build-location.mjs <rainier|stevens|adirondacks|whiteface|ontario> <terrain.json> <map.json> <out.js>
 import fs from "node:fs";
 const t = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const map = JSON.parse(fs.readFileSync(process.argv[4], "utf8"));
+if (t.n !== map.n || Math.abs(t.lat0 - map.lat) > 1e-6 || Math.abs(t.lon0 - map.lon) > 1e-6) throw new Error("The terrain and the map cover different areas");
 const N = t.n, E = t.elev, id = (r, c) => r * N + c;
 const nb = (i) => {
   const r = Math.floor(i / N), c = i % N, o = [];
@@ -12,6 +13,14 @@ const nb = (i) => {
   return o;
 };
 // What's particular to each area. Landmarks marked real come from OpenStreetMap, under plain names.
+const LANDMARKS_ONTARIO = [
+  { id: "harbor", r: 27, c: 31, name: "the mouth of Sandy Creek", seen: 500, note: "The creek runs out between low banks, and the waves can't follow you in." },
+  { id: "pavilion", r: 21, c: 11, name: "an open picnic pavilion", seen: 250, note: "A big roof on posts, closed for the winter. Drifts have built up along one side.", shelter: { wind: 0.3, rain: 0.8, ground: 0.4, sun: 0.7 } },
+  { id: "bathhouse", r: 20, c: 9, name: "a shuttered beach building", seen: 250, note: "Locked, with plywood over the windows. The deep doorway is out of the wind.", shelter: { wind: 0.6, rain: 0.7, ground: 0.4, sun: 0.7 } },
+  { id: "office", r: 23, c: 13, name: "a dark park office", seen: 250, note: "Locked for the season. Nobody has been here in weeks.", shelter: { wind: 0.5, rain: 0.6, ground: 0.4, sun: 0.6 } },
+  { id: "camp", r: 26, c: 16, name: "the footings of an old camp", seen: 200, note: "Stone steps that lead up to nothing." },
+  { id: "gate", r: 25, c: 22, name: "a closed road gate", seen: 200, note: "Nobody has been through it lately." },
+];
 const PLACES = {
   rainier: {
     label: "Rainier foothills", variable: "LOC_RAINIER", head: { id: "rainier", name: "Rainier foothills, Washington" }, baseElev: 1000, rock: 1500, alpine: 1500, creek: 12, road: "the valley highway",
@@ -63,6 +72,12 @@ const PLACES = {
       { id: "falls", r: 35, c: 8, name: "a long cascade", seen: 600, note: "You can hear it well before you see it.", falls: true },
     ],
   },
+  // Flat farmland beside a Great Lake. lake: open water (o) with an ice-edged beach (b), a boat to start in, and creeks where they're mapped, as the land is too flat to work them out
+  ontario: {
+    label: "Lake Ontario shoreline", variable: "LOC_ONTARIO", head: { id: "ontario", name: "Lake Ontario shoreline, New York" }, baseElev: 80, rock: 1e4, alpine: 1e4, creek: 1e9, lake: 75, road: "a plowed town road",
+    plowed: (w) => w.kind === "secondary" || /Moscow Road|North Hamlin Road|Church Road|Brick Schoolhouse|Sandy Harbor Drive|Westphal/.test(w.name), // in the storm only the main town roads, and the lane by the creek, are kept open
+    landmarks: LANDMARKS_ONTARIO,
+  },
 };
 const P = PLACES[process.argv[2]], { landmarks } = P;
 // Priority flood from the edges: every square learns which neighbor it drains to
@@ -92,6 +107,18 @@ for (const w of map.ways) if (/river|stream/.test(w.kind)) for (const i of squar
 const stream = acc.map((a, i) => (a >= 90 || (mapped[i] === 2 && a >= 40) ? 2 : a >= 30 || (mapped[i] && a >= P.creek) ? 1 : 0));
 for (let k = order.length - 1; k >= 0; k--) { const i = order[k]; if (stream[i] && down[i] >= 0) stream[down[i]] = Math.max(stream[down[i]], stream[i]); }
 
+// Beside a Great Lake: squares of open water joined to the north edge, all at lake level. Creeks run the way they're mapped
+const open_ = new Set();
+if (P.lake) {
+  const isWater = (i) => (map.cover[i][11] || 0) / 64 > 0.5, todo = []; for (let c = 0; c < N; c++) todo.push(c);
+  while (todo.length) { const i = todo.pop(); if (open_.has(i) || !isWater(i)) continue; open_.add(i); todo.push(...nb(i)); }
+  for (let i = 0; i < N * N; i++) { stream[i] = 0; if (open_.has(i)) { E[i] = P.lake; down[i] = -1; } else E[i] = Math.max(E[i], P.lake + 1); }
+  const flow = new Map(), runs = (i, to) => { for (let k = 0; i >= 0 && k < N * N; k++) { if (i === to) return true; i = flow.get(i) ?? -1; } return false; };
+  for (const w of map.ways.filter((x) => x.kind === "river" || (x.kind === "stream" && x.name)).sort((a, b) => (a.kind === "river" ? 0 : 1) - (b.kind === "river" ? 0 : 1))) { const q = squares(w.pts); for (let k = 0; k < q.length; k++) { const a = q[k], b = q[k + 1] ?? -1; if (a < 0 || open_.has(a)) continue; stream[a] = Math.max(stream[a], w.kind === "river" ? 2 : 1); if (b >= 0 && !flow.has(a) && nb(a).includes(b) && !runs(b, a)) flow.set(a, b); } }
+  for (const [a, b] of flow) down[a] = b;
+}
+const byLake = (i) => !open_.has(i) && nb(i).some((j) => open_.has(j) && (Math.abs(j - i) === 1 || Math.abs(j - i) === N));
+
 // Real roads and trails, as links between neighboring squares: p plowed, l logging or woods road, t trail
 const links = new Map(), RANK = { t: 1, l: 2, p: 3 };
 for (const w of map.ways) {
@@ -99,7 +126,7 @@ for (const w of map.ways) {
   const kind = P.plowed(w) ? "p" : /path|footway|bridleway|pedestrian|steps/.test(w.kind) ? "t" : "l", q = squares(w.pts);
   for (let k = 1; k < q.length; k++) if (q[k] >= 0 && q[k - 1] >= 0) { const key = Math.min(q[k], q[k - 1]) + "," + Math.max(q[k], q[k - 1]); if (nb(q[k]).includes(q[k - 1]) && !(RANK[links.get(key)] >= RANK[kind])) links.set(key, kind); }
 }
-const tracks = [...links].map(([k, v]) => [...k.split(",").map(Number), v]);
+const tracks = [...links].map(([k, v]) => [...k.split(",").map(Number), v]).filter(([a, b]) => !open_.has(a) && !open_.has(b));
 const roads = [{ id: "road", name: P.road, cells: [...new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)))].map((i) => [Math.floor(i / N), i % N]) }];
 
 // Ground cover, from the USGS National Land Cover Database: F thick forest, f open forest, h bare hardwoods, m meadow,
@@ -115,9 +142,12 @@ for (let i = 0; i < N * N; i++) {
   const steep = Math.max(...nb(i).map((j) => Math.abs(E[j] - E[i])));
   const n = smooth(c / 3.2 + 7, r / 3.2 + 3);
   const k = map.cover[i], part = (...x) => x.reduce((m, y) => m + (k[y] || 0), 0) / 64;
+  if (P.lake) { cover.push(open_.has(i) ? "o" : byLake(i) ? "b" : part(90, 95) > 0.35 ? "w" : part(41, 42, 43) > 0.35 ? "h" : part(52) > 0.35 ? "c" : "m"); continue; }
   cover.push(part(11) > 0.4 ? "l" : (E[i] > P.rock && steep > 110) || steep > 210 || part(31) > 0.4 ? "r" : part(90, 95) > 0.35 ? "w" : part(71, 81, 82) > 0.4 ? "m" : part(52) > 0.35 ? "c" : E[i] > P.alpine ? "f"
     : part(41) > 0.5 ? "h" : part(43) + part(41) > 0.45 ? "f" : n > 0.66 ? "f" : "F");
 }
+// Names for the map: other areas get theirs from fetch-names.mjs, but here the lake and creeks come from the same download as the land
+const labels = P.lake ? [["lake", "Lake Ontario", [...open_].sort((a, b) => a - b)], ...["Sandy Creek", "Yanty Creek", "Cowsucker Creek", "Brush Creek"].map((n) => ["creek", n, [...new Set(map.ways.filter((w) => /river|stream/.test(w.kind) && w.name === n).flatMap((w) => squares(w.pts)).filter((i) => i >= 0 && stream[i]))].sort((a, b) => a - b)]).filter((x) => x[2].length > 2)] : null;
 const rows = (a, w) => Array.from({ length: N }, (_, r) => a.slice(r * N, r * N + N).map((x) => String(x).padStart(w)).join(w > 1 ? "," : ""));
 const out = `// Survival!: the ${P.label} location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
@@ -132,7 +162,7 @@ ${rows(E, 4).join(",\n")}
 "down":${JSON.stringify(down)},
 "roads":${JSON.stringify(roads)},
 "tracks":${JSON.stringify(tracks).replace(/\],\[/g, "],[")},
-"landmarks":${JSON.stringify(landmarks, null, 1)}
+"landmarks":${JSON.stringify(landmarks, null, 1)}${labels ? `,\n"labels":${JSON.stringify(labels)}` : ""}
 };
 `;
 fs.writeFileSync(process.argv[5], out);

@@ -46,6 +46,8 @@ const Rules = (() => {
     w: { name: "swampy ground, hummocks and black water", wind: 0.6, rain: 0.9, light: 0.95, speed: 0.42, see: 0.7, open: 0.6, snow: 0.9 },
     l: { name: "a lakeshore", wind: 0.95, rain: 1, light: 1, speed: 0.65, see: 1.1, open: 0.9, snow: 0.9 },
     m: { name: "open meadow", wind: 0.95, rain: 1, light: 1, speed: 0.9, see: 1, open: 1, snow: 1.1 },
+    o: { name: "open water", wind: 1.25, rain: 1, light: 1, speed: 0.5, see: 1.2, open: 1, snow: 0 },
+    b: { name: "a stony beach, crusted with ice", wind: 1.05, rain: 1, light: 1, speed: 0.6, see: 1.1, open: 1, snow: 0.7 },
     r: { name: "bare rock and scree", wind: 1.1, rain: 1, light: 1, speed: 0.55, see: 1.2, open: 0.9, snow: 0.7 },
   }; // tuning
 
@@ -61,10 +63,11 @@ const Rules = (() => {
     collect_water: { min: 5, max: 90, mets: [2, 5] }, melt_snow: { min: 10, max: 90, mets: [1.5, 3] }, treat_water: { min: 2, max: 60, mets: [1.3, 3], tech: "water_safe" },
     forage: { min: 15, max: 180, mets: [2.5, 5], tech: "forage" }, trap: { min: 20, max: 180, mets: [2, 5], tech: "forage" },
     signal: { min: 5, max: 150, mets: [2, 6], tech: "signal", work: 40 }, signal_sound: { min: 1, max: 60, mets: [1.5, 3] },
-    first_aid: { min: 3, max: 60, mets: [1.3, 3], tech: "first_aid", work: 15 }, craft: { min: 5, max: 120, mets: [1.5, 4] }, other: { min: 1, max: 120, mets: [1, 6] },
+    first_aid: { min: 3, max: 60, mets: [1.3, 3], tech: "first_aid", work: 15 }, craft: { min: 5, max: 120, mets: [1.5, 4] },
+    row: { min: 5, max: 240, mets: [3, 9] }, bail: { min: 5, max: 60, mets: [3, 6] }, other: { min: 1, max: 120, mets: [1, 6] },
   };
   const COMPASS = { north: 0, northeast: 45, east: 90, southeast: 135, south: 180, southwest: 225, west: 270, northwest: 315 };
-  const DIRECTIONS = [...Object.keys(COMPASS), "downhill", "uphill", "downstream", "upstream", "trail", "trail_down", "trail_up", "backtrack", "to_landmark", "wander", "none"];
+  const DIRECTIONS = [...Object.keys(COMPASS), "downhill", "uphill", "downstream", "upstream", "trail", "trail_down", "trail_up", "backtrack", "to_landmark", "to_shore", "wander", "none"];
   // Real trails and roads. speed replaces the ground's own if it's better; find is the chance per 10 minutes of noticing
   // one underfoot in good light on bare ground; bury is how much snow hides it. All tuning.
   const TRACK = {
@@ -74,7 +77,7 @@ const Rules = (() => {
   };
   const MATERIALS = ["dead_wood", "live_boughs", "bark", "moss_or_needles", "snow", "rocks", "stream_water", "fallen_log", "mud"];
   const HAZARDS = ["cut", "fall", "burn", "smoke", "soaking", "strain", "cold_hands"];
-  const THREATS = ["cold", "wetness", "wind", "dehydration", "hunger", "exhaustion", "darkness", "getting_lost", "injury", "not_being_found", "heat"];
+  const THREATS = ["cold", "wetness", "wind", "dehydration", "hunger", "exhaustion", "darkness", "getting_lost", "injury", "not_being_found", "heat", "swamping"];
 
   // What good technique looks like. The referee marks which steps the player actually described.
   // The player never sees these during a run; the debrief shows what was missed. Based on [ARMY] and [WMS-C].
@@ -107,6 +110,7 @@ const Rules = (() => {
     rope: { name: "20 feet of cord", cord: true }, spare_socks: { name: "dry spare socks", clo: 0.08 }, bright_vest: { name: "bright orange vest", signal: 0.25 }, camera: { name: "camera with flash", signal: 0.15 }, basket: { name: "mushroom basket" },
     snowshoes: { name: "snowshoes", snow: 0.6 }, skis: { name: "touring skis", snow: 0.65 }, tow_strap: { name: "tow strap", cord: true }, purify_tabs: { name: "water purification tablets", purify: 6 }, sit_pad: { name: "foam sit pad", ground: 0.35 },
     xc_skis: { name: "cross-country skis", snow: 0.6 }, splitboard: { name: "splitboard", snow: 0.6 }, microspikes: { name: "microspikes" }, binoculars: { name: "binoculars" }, bike_tool: { name: "bike multi-tool", tool: true },
+    life_jacket: { name: "life jacket", clo: 0.15, signal: 0.15 }, bailer: { name: "bailing bucket" }, duck_call: { name: "duck call", sound: 0.35 },
     inner_tube: { name: "spare bike tube", cord: true }, fishing_line: { name: "hand line and hooks", cord: true }, hand_saw: { name: "small folding saw", tool: true },
   };
 
@@ -129,6 +133,11 @@ const Rules = (() => {
   // air. loss, in W/m²K, is tuned so that near-freezing water brings on hypothermia within the hour. Tuning
   const WATER = { wading: { part: 0.2, wet: 0.35 }, in_it: { part: 1, wet: 1 }, loss: 15 };
 
+  // An open rowboat. speed: m per hour in calm water; drift: the part of the wind's speed that a boat is pushed along at; head: speed lost for
+  // each m/s of wind against you; kick: m per hour swimming with a swamped hull. Wave height follows the JONSWAP fetch formula,
+  // H = 0.0016 * sqrt(g * fetch / wind^2) * wind^2 / g. Everything else is tuning
+  const BOAT = { speed: 4000, drift: 0.022, head: 0.021, kick: 600, open: 60000, wave: (wind, fetch) => 0.0016 * Math.sqrt((9.81 * fetch) / Math.max(1, wind * wind)) * ((wind * wind) / 9.81) };
+
   // How big a fire is kept. heat: 0 to 1; hold: the most wood it can have on it; coals: minutes they stay hot after the flames die.
   // One hour of ordinary gathering in dense, snow-free forest by day is about 165 units of wood. All tuning
   const FIRES = { banked: { heat: 0.15, hold: 85, coals: 120 }, small: { heat: 0.4, hold: 85, coals: 60 }, medium: { heat: 0.7, hold: 130, coals: 90 }, big: { heat: 1, hold: 220, coals: 120 } };
@@ -137,5 +146,5 @@ const Rules = (() => {
   // Jobs that never go ahead until the player has said how. Engine.described checks it
   const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
-  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, FIRES, burnRate, FAINT, NDE };
+  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, BOAT, FIRES, burnRate, FAINT, NDE };
 })();

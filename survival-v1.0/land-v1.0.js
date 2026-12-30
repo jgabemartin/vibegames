@@ -35,7 +35,7 @@ const Land = (() => {
     const plowed = new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)));
     // Real shelters are in better or worse repair
     const landmarks = base.landmarks.map((l) => (l.wears && r() < 0.35 ? { ...l, name: l.wears, note: "Half of it has come down.", shelter: { wind: 0.45, rain: 0.35, ground: 0.2, sun: 0.4 } } : l));
-    const kinds = [...ODDS, ...ODDS].map((o) => [r(), o]).sort((x, y) => x[0] - y[0]).slice(0, Math.round(6 + (N - 40) / 5 + r() * 3)).map((x) => x[1]), used = new Set();
+    const list = base.odds || ODDS, kinds = [...list, ...list].map((o) => [r(), o]).sort((x, y) => x[0] - y[0]).slice(0, Math.round(6 + (N - 40) / 5 + r() * 3)).map((x) => x[1]), used = new Set();
     kinds.forEach((o, k) => {
       for (let t = 0; t < 60; t++) {
         const a = 2 + Math.floor(r() * (N - 4)), b = 2 + Math.floor(r() * (N - 4)), i = id(a, b);
@@ -61,7 +61,17 @@ const Land = (() => {
   }
   // A starting point somewhere new: in the woods, off any trail, a hard but possible distance from a plowed road
   const FAR = { easy: [2200, 4500], normal: [3200, 6500], hard: [4500, 8500] }; // meters in a straight line, tuning
+  // Out on the lake: open water off the park, with the shore and the nearest sheltered creek given as directions
+  const FROM = { easy: [600, 1100], normal: [900, 1600], hard: [1400, 2300] }; // meters to the nearest shore, tuning
+  const side = (dx, dy) => NAMES[Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) / 45) % 8], miles = (m) => { const h = Math.max(1, Math.round(m / 804.7)); return h === 1 ? "half a mile" : h === 2 ? "1 mile" : h % 2 ? `${(h - 1) / 2}\u00bd miles` : `${h / 2} miles`; };
+  function afloat(L, r, difficulty, avoid) {
+    const B = L.boat, [lo, hi] = FROM[difficulty], land = [], can = []; for (let a = 0; a < L.n; a++) for (let b = 0; b < L.n; b++) if (L.cover[a][b] === "b") land.push([a, b]);
+    for (let a = 0; a < L.n; a++) for (let b = B.cols[0]; b <= B.cols[1]; b++) { if (L.cover[a][b] !== "o") continue; const d = land.reduce((m, [y, x]) => Math.min(m, Math.hypot(y - a, x - b)), 1e9) * L.cell; if (d >= lo && d <= hi) can.push({ r: a, c: b, d }); }
+    const far = can.filter((s) => !avoid.some(([y, x]) => Math.hypot(y - s.r, x - s.c) * L.cell < 1000)), pool = far.length ? far : can, s = pool[Math.floor(r() * pool.length)], h = L.landmarks.find((l) => l.id === B.harbor), dx = h.c - s.c, dy = h.r - s.r;
+    return { r: s.r, c: s.c, go: B.shore, hints: [`Shore is to the ${B.shore}, about ${miles(s.d)} away when you last saw it. ${h.name.charAt(0).toUpperCase() + h.name.slice(1)}, where the water is sheltered and people live close by, is to the ${side(dx, dy)}, about ${miles(Math.hypot(dx, dy) * L.cell)} away.`] };
+  }
   function start(L, r, difficulty, avoid = []) {
+    if (L.boat) return afloat(L, r, difficulty, avoid);
     const on = new Set(L.tracks.flatMap((x) => x.slice(0, 2))), k = L.far || 1, [lo, hi] = L.start?.[difficulty] || FAR[difficulty].map((x) => x * k), roads = L.roads.flatMap((w) => w.cells), plowed = new Set(roads.map(([a, b]) => a * L.n + b));
     const near = (a, b) => roads.reduce((m, [y, x]) => Math.min(m, Math.hypot(y - a, x - b)), 1e9) * L.cell;
     let spare = null;

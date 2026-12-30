@@ -59,6 +59,9 @@ const SPOTS = {
     ["Pharaoh Mountain", "in the Pharaoh Lake Wilderness, near Pharaoh Mountain", "Schroon Lake", "Pharaoh Mountain is a rocky dome over a country of ponds and old pines.", "whiteface", 43.827, -73.66],
     ["Crane Mountain", "in the woods around Crane Mountain", "Johnsburg", "Crane Mountain is a steep, cliff-sided mountain with a pond near its top.", "whiteface", 43.545, -73.97, "sled"],
   ],
+  ontario: [
+    ["Hamlin Beach State Park", "in a rowboat on Lake Ontario, somewhere off Hamlin Beach State Park, in a blizzard", "Hamlin", "Hamlin Beach State Park lies on the south shore of Lake Ontario, about 25 miles west of Rochester. In winter the beaches are empty, and the lake beyond them runs unbroken to Canada.", "ontario", 43.36, -77.95],
+  ],
 };
 for (const [area, list] of Object.entries(SPOTS)) SPOTS[area] = list.map(([name, where, town, about, land, lat, lon, note]) =>
-  ({ id: name.toLowerCase().replace(/[^a-z]+/g, "-"), area, name, where, town, about, land, lat, lon, sled: note === "sled", park: note === "park", state: { pnw: "Washington", adirondacks: "New York" }[area] }));
+  ({ id: name.toLowerCase().replace(/[^a-z]+/g, "-"), area, name, where, town, about, land, lat, lon, sled: note === "sled", park: note === "park", state: { pnw: "Washington", adirondacks: "New York", ontario: "New York" }[area] }));

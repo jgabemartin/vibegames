@@ -1,7 +1,7 @@
 // Survival!: the hand-drawn map. During a run it shows only what the player has seen, placed where
 // they believe it is. The debrief shows the true map. Both have red contour lines and can be zoomed and dragged.
 const MapView = (() => {
-  const TONE = { F: [94, 122, 84], f: [139, 160, 112], c: [176, 170, 116], m: [203, 201, 146], r: [178, 168, 152], h: [171, 160, 124], w: [142, 156, 136], l: [126, 164, 178] };
+  const TONE = { F: [94, 122, 84], f: [139, 160, 112], c: [176, 170, 116], m: [203, 201, 146], r: [178, 168, 152], h: [171, 160, 124], w: [142, 156, 136], l: [126, 164, 178], o: [150, 186, 200], b: [214, 208, 186] };
   const INK = "#2f3a34";
   const RED = "214,28,20", FT = 3.28084, MAX = 90; // MAX: the closest zoom, in pixels to a map square
   const views = new WeakMap(); // each canvas's zoom, and the point it's centered on (null: whatever fits)
@@ -134,7 +134,8 @@ const MapView = (() => {
       if (u > 9 && "Ff".includes(L.cover[tr][tc])) { g.fillStyle = "rgba(38,60,44,.45)"; for (let q = 0; q < (L.cover[tr][tc] === "F" ? 3 : 1); q++) { const a = X(c) + u * (0.25 + 0.25 * q), b = Y(r) + u * (0.35 + 0.3 * ((q + r) % 2)); g.beginPath(); g.moveTo(a, b - u * 0.17); g.lineTo(a + u * 0.1, b + u * 0.1); g.lineTo(a - u * 0.1, b + u * 0.1); g.fill(); } }
     }
     // Red contour lines: every 100 feet up close, 200 or 400 from farther out, with every fifth one heavier and marked with its height
-    const step = u < 12 ? 400 : u < 24 ? 200 : 100, lines = (V.lines[step] ??= contours(L, cells, at, step)), tags = [];
+    const step = (u < 12 ? 400 : u < 24 ? 200 : 100) / (L.boat ? 10 : 1), // the lakeshore is nearly flat, so its lines are closer together
+       lines = (V.lines[step] ??= contours(L, cells, at, step)), tags = [];
     g.lineCap = "round";
     for (const heavy of [false, true]) {
       g.strokeStyle = `rgba(${RED},${heavy ? 0.95 : truth ? 0.55 : 0.8})`; g.lineWidth = heavy ? (u < 12 ? 1.3 : 2) : truth ? 0.9 : 1.2; g.beginPath();
