@@ -58,6 +58,8 @@ const CASES = [
   ["gathering wood strikes no match", "collect dry wood for an hour so I'm ready to use my matches later", (r) => acts("gather_wood")(r) && r.actions.every((a) => !a.items.includes("matches")), [["matches", 5]]],
   ["floats downstream", "I jump in the creek and float downstream", (r) => r.status === "act" && r.actions.some((a) => a.in_water === "in_it")], ["wades", "wade across the creek", (r) => r.status === "act" && r.actions.some((a) => a.in_water === "wading")],
   ["follows the bank", "follow the creek downstream along the bank", (r) => acts("move")(r) && r.actions.every((a) => a.in_water === "none")],
+  ["until daylight", "try to sleep until daylight", (r) => r.status === "act" && r.actions.some((a) => a.effect === "sleep" && a.until === "daylight")], ["until a time", "rest here until 6am", (r) => r.status === "act" && r.actions.some((a) => a.until === "time" && a.until_clock === "06:00")],
+  ["until it stops", "sit under the tree until the snow stops", (r) => r.status === "act" && r.actions.some((a) => a.until === "dry_sky")], ["for an hour", "keep trying to sleep for the next hour", (r) => r.status === "act" && r.actions.some((a) => a.effect === "sleep" && a.until === "none" && Math.abs(a.minutes - 60) <= 5)],
   ["creative idea", "I weave cedar bark strips into a rope", acts("craft", "other")],
 ];
 

@@ -118,7 +118,7 @@ const Story = (() => {
   const PLANS = { stay: ["Stay and wait", "You'll stay and make yourself easy to find. What do you do first?"], go: ["Hike out", "You'll hike out. What do you do first?"] };
 
   const WHY = {
-    cold_water: "You drag yourself out of the water, shaking hard. The cold has gone deep.", condition_core: "You stop: your body temperature is changing.", condition_water: "You stop. Thirst is getting hard to ignore.", condition_fatigue: "You stop to catch your breath. You're wearing out.",
+    got_colder: "The cold is getting into you.", fire_died: "The fire has died down.", cold_water: "You drag yourself out of the water, shaking hard. The cold has gone deep.", condition_core: "You stop: your body temperature is changing.", condition_water: "You stop. Thirst is getting hard to ignore.", condition_fatigue: "You stop to catch your breath. You're wearing out.",
     condition_injury: "You stop.", condition_mind: "You stop, confused for a moment about what you were doing.", weather: "The weather is turning.", darkness: "The light is going.", woke_cold: "You wake up shivering hard.", injury: "You're hurt, and you have to stop.", something_noticed: "", passed_out: "",
   };
   function narrate(S, turn) { // built-in telling of a turn
