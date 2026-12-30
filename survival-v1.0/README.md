@@ -37,7 +37,7 @@ You pay Anthropic for what you use. These are estimates, not measurements. The d
 
 ## Starting a run
 
-The first screen introduces the game. From there you choose a location, or continue your last run if you have one.
+The first screen introduces the game. Click **Get Started** to choose a location, or to continue your last run if you have one.
 
 1. **Pick an area.** Each card shows its real skyline.
 2. **Read about it.** The next card covers the terrain, the weather and what can kill you there. Your name, difficulty and API key are here too. Click **Start**.
