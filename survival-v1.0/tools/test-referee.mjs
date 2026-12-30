@@ -54,6 +54,8 @@ const CASES = [
   // Follow-ups
   ["still vague after two questions", "just do it", (r) => r.status === "act" && quality(0, 1)(r), lighter, "", [["Player", "light a fire"], ["Referee", AI.question("fire", 0)], ["Player", "with fire stuff"], ["Referee", AI.question("fire", 1)]]],
   ["answers the question", "dry twigs and shavings lit with my lighter, on rocks, behind a log, wood stacked ready", quality(2, 4, "fire"), lighter, "", [["Player", "light a fire"], ["Referee", AI.question("fire", 0)]]],
+  ["several matches are still 1 try", "snap dry twigs, build up from thin to thick on a rock base behind a log, and strike 3 matches one after another until it lights", (r) => r.status === "act" && r.actions.filter((a) => a.effect === "fire").length === 1 && r.actions.every((a) => a.effect !== "fire" || a.items.includes("matches")), [["matches", 5]]],
+  ["gathering wood strikes no match", "collect dry wood for an hour so I'm ready to use my matches later", (r) => acts("gather_wood")(r) && r.actions.every((a) => !a.items.includes("matches")), [["matches", 5]]],
   ["creative idea", "I weave cedar bark strips into a rope", acts("craft", "other")],
 ];
 

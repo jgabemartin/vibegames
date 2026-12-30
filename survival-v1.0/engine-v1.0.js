@@ -101,6 +101,12 @@ const Engine = (() => {
   const best = (S, prop) => S.items.reduce((m, i) => Math.max(m, i.qty > 0 ? num(R.ITEMS[i.id]?.[prop], 0) : 0), 0);
   const holds = (S) => S.items.reduce((m, i) => m + (R.ITEMS[i.id]?.holds || 0) * i.qty, 0) + (S.items.some((i) => i.use === "container") ? 0.4 : 0);
   const canBoil = (S) => S.items.some((i) => i.qty > 0 && R.ITEMS[i.id]?.boil);
+  // The best thing to light a fire with. Matches run out, so anything else comes first
+  const flame = (S) => S.items.filter((i) => i.qty > 0 && R.ITEMS[i.id]?.ignite && !R.ITEMS[i.id].uses).sort((a, b) => (a.id === "matches") - (b.id === "matches") || R.ITEMS[b.id].ignite - R.ITEMS[a.id].ignite)[0] || S.items.find((i) => i.qty > 0 && R.ITEMS[i.id]?.ignite);
+  const matches = (S) => S.items.find((i) => i.id === "matches")?.qty || 0;
+  function strike(S, out) { if (!spend(S, "matches")) return; const n = matches(S); out.push({ type: "match", text: n ? `That used 1 match. You have ${n} left.` : "That was your last match." }); }
+  // A fire that was laid here but didn't light. For a few hours the next try needs only another match
+  const laid = (S) => (S.laid && S.laid.at === siteKey(S) && S.min - S.laid.min < 180 ? S.laid : null);
   function spend(S, id, n = 1) { const i = S.items.find((x) => x.id === id && x.qty > 0); if (!i) return false; i.qty -= n; if (i.qty <= 0) S.items = S.items.filter((x) => x !== i); return true; }
 
   // ---- Condition
@@ -162,7 +168,7 @@ const Engine = (() => {
     let clo = S.clo * (o.still ? 1 : 0.82) + best(S, "clo") * (o.still ? 1 : 0.4) + S.stuffed * 0.5;
     clo = clo * (1 - 0.65 * S.wet) * (1 - clamp(0.045 * wind * (1 - shell), 0, 0.5));
     const air = 0.62 / (1 + 0.9 * Math.sqrt(wind)), tEnv = e.temp + cv.wind * cv.rain * 5;
-    const solar = e.sun * 0.35 * e.cv.light * (1 - cv.sun), fire = st && st.fire > 0 ? 230 * st.fire : 0;
+    const solar = e.sun * 0.35 * e.cv.light * (1 - cv.sun), fire = st && st.fire > 0 ? 230 * st.fire : coals(S, st) ? 14 : 0;
     const dry = (AREA * (33 - tEnv)) / (0.155 * (clo + air)), wetLoss = S.wet * 75 * (1 + 0.12 * wind);
     const groundLoss = o.still ? (o.lying ? 1.7 : 0.8) * (33 - clamp(e.temp, -4, 14)) * (1 - cv.ground) : 0;
     const made = REST * mets, net = made * 0.92 + solar + fire - dry - wetLoss - groundLoss;
@@ -193,7 +199,15 @@ const Engine = (() => {
   }
 
   // How long wood lasts. A bigger fire burns it faster; rain, which isn't counted here, faster still
-  const burnMins = (st, wood) => Math.max(5, Math.round(wood / (0.6 + (st.fire || 0.8)) / 5) * 5), span = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`);
+  const burnMins = (st, wood) => Math.max(5, Math.round(wood / R.burnRate(st.fire || R.FIRES.medium.heat) / 5) * 5),
+    pileMins = (st) => burnMins({ fire: st.fire > 0.2 ? st.fire : 0 }, st.wood), // the pile, burned as the fire is now, or as a medium fire
+    fireSize = (st) => (st.fire <= 0.2 ? "banked" : st.fire <= 0.5 ? "small" : st.fire < 0.85 ? "medium" : "big"), 
+    span = (m) => (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`);
+
+  // Minutes the coals of a dead fire will stay hot, or 0. While they do, it can be brought back without a match
+  function coals(S, st = site(S)) { return st && !(st.fire > 0) && st.coals > S.min ? st.coals - S.min : 0; }
+  // Sets how big the fire is and loads it from the pile. Wood it no longer needs goes back on the pile
+  function tend(st, size) { const F = R.FIRES[size]; st.fire = F.heat; const u = clamp(F.hold - st.fuel, -st.fuel, st.wood); st.fuel += u; st.wood -= u; st.coals = 0; }
 
   // One 10-minute (or shorter) slice of time
   function tick(S, mins, a, out) {
@@ -222,12 +236,15 @@ const Engine = (() => {
     for (const k in S.sites) {
       const s = S.sites[k];
       if (s.fire > 0) {
-        s.fuel -= mins * (0.6 + s.fire);
+        s.fuel -= mins * R.burnRate(s.fire);
         const open = k === siteKey(S) ? Math.max(cover(S).rain, 0) : s.shelter.rain;
-        if (e.precip > 1 && e.kind !== "snow") s.fuel -= mins * e.precip * 0.25 * (1 - open);
+        if (e.precip > 1 && e.kind !== "snow") s.fuel -= mins * e.precip * 0.11 * (0.3 + s.fire) * (1 - open);
         const here = k === siteKey(S);
         if (here && !a.sleep && !a.away && s.fuel < 25 && s.wood > 0) { const u = Math.min(s.wood, 45); s.fuel += u; s.wood -= u; } // anyone awake beside a fire keeps it going
-        if (s.fuel <= 0) { s.fuel = 0; s.fire = 0; if (here) out?.push({ type: "fire_out", text: s.wood > 5 ? `The fire burned out ${a.sleep ? "while you slept" : "with nobody feeding it"}. You still have wood for about ${span(burnMins(s, s.wood))}.` : "The fire burned out. The wood is gone." }); }
+        if (s.fuel <= 0) { s.coals = S.min + mins + R.FIRES[fireSize(s)].coals; s.fuel = 0; s.fire = 0; if (here) out?.push({ type: "fire_out", text: `The fire died down to coals${a.sleep ? " while you slept" : ""}. ${s.wood > 5 ? `You still have wood for about ${span(pileMins(s))}.` : "The wood is gone."} The coals should stay hot for about ${span(s.coals - S.min - mins)}.` }); }
+      } else if (s.coals) {
+        if (e.precip > 1 && e.kind !== "snow") s.coals -= mins * e.precip * 0.4 * (1 - (k === siteKey(S) ? cover(S).rain : s.shelter.rain));
+        if (s.coals <= S.min + mins) { s.coals = 0; if (k === siteKey(S)) out?.push({ type: "coals_out", text: "The last of the coals have gone cold." }); }
       }
       if (s.signal > 0 && e.kind === "snow") s.signal = Math.max(0, s.signal - 0.02 * e.precip * h);
     }
@@ -250,7 +267,7 @@ const Engine = (() => {
     return { alarm: Number.isFinite(alarm) ? Math.round(alarm) : null, passes: p.filter((q) => q.t < S.endMin), next: 0, window: null, last: { x: S.pos.x + Math.cos(a) * d, y: S.pos.y + Math.sin(a) * d } };
   }
   const passive = (S, e) => { // how easy the player is to spot without doing anything
-    const st = site(S), smoke = st && st.fire > 0 ? (e.wind < 7 ? 0.3 : 0.12) : 0;
+    const st = site(S), smoke = st && st.fire > 0 ? (e.wind < 7 ? 0.3 : 0.12) * (0.25 + 1.07 * st.fire) : 0;
     return { see: clamp((st?.signal || 0) * 0.75 + smoke + e.cv.open * 0.16 + (S.origin.bright ? 0.05 : 0) + best(S, "signal") * 0.2, 0, 0.95), hear: smoke };
   };
   function search(S, out) {
@@ -428,6 +445,8 @@ const Engine = (() => {
   function described(S, a, said, asked) {
     if (!R.NEEDS_DETAIL.includes(a.effect)) return true;
     if (S.tech[R.EFFECTS[a.effect].tech]?.worked && /\b(same|before|last time|like i did|as usual)\b/i.test(said)) return true; // a method that has worked
+    if (a.effect === "fire" && coals(S)) return true; // hot coals only need tinder and wood
+    if (a.effect === "fire" && laid(S) && /\b(another|again|same|next|one more|retry|relight|second|third|last)\b/i.test(said)) return true; // the fire they already described is still laid
     const theirs = new Set(words(said)), quote = words(a.method), real = new Set(quote.filter((w) => theirs.has(w) && !NAMING.has(w)));
     return quote.length > 0 && quote.filter((w) => theirs.has(w)).length >= quote.length * 0.75 && real.size >= (asked ? 1 : ["fire", "shelter"].includes(a.effect) ? 3 : 2);
   }
@@ -444,6 +463,7 @@ const Engine = (() => {
     return {
       label: String(a.label || effect).slice(0, 80), effect, tech: E.tech || null, steps, quality: q, items,
       missing: list(a.items).filter((i) => i && !S.items.some((x) => x.id === i && x.qty > 0)).slice(0, 3).map(String),
+      size: R.FIRES[a.fire_size] ? a.fire_size : "",
       minutes: clamp(Math.round(num(a.minutes, 20)), E.min, E.max), mets: clamp(num(a.mets, 2), E.mets[0], E.mets[1]),
       materials: list(a.materials).filter((m) => R.MATERIALS.includes(m)), hazards: [...new Set(list(a.hazards).filter((h) => R.HAZARDS.includes(h)))].slice(0, 2),
       direction: R.DIRECTIONS.includes(a.direction) ? a.direction : "none", target: S.found[a.target] || (String(a.direction).startsWith("trail") && a.target in R.COMPASS) ? a.target : "", pace: ["slow", "normal", "fast"].includes(a.pace) ? a.pace : "normal",
@@ -461,13 +481,13 @@ const Engine = (() => {
     if (a.effect === "fire" && st?.fire > 0) return "A fire is already burning here.";
     if (a.effect === "fire" && !(wood || st?.wood > 0)) return "There's nothing here to burn.";
     if (a.effect === "gather_wood" && !wood) return "There's no wood within reach here.";
-    if (a.effect === "feed_fire" && !(st?.fire > 0)) return "There's no fire to feed.";
+    if (a.effect === "feed_fire" && !(st?.fire > 0) && !coals(S)) return "There's no fire to feed.";
     if (a.effect === "feed_fire" && !(st?.wood > 0) && !wood) return "There's no wood left to burn.";
     if (a.effect === "melt_snow" && !available(S, "snow")) return "There's no snow here to melt.";
     if (["melt_snow", "collect_water"].includes(a.effect) && holds(S) <= 0) return a.effect === "melt_snow" ? "You have nothing to melt snow in." : null;
     if (a.effect === "collect_water" && !nearStream(S)) return "You search, but there's no running water near here.";
     if (a.effect === "treat_water" && S.raw <= 0) return "You have no untreated water to treat.";
-    if (a.effect === "treat_water" && !has(S, "purify_tabs") && !(st?.fire > 0 && canBoil(S))) return "You have no way to make water safe right now. Boiling needs a fire and something that can sit in it.";
+    if (a.effect === "treat_water" && !has(S, "purify_tabs") && !(st?.fire > 0.2 && canBoil(S))) return "You have no way to make water safe right now. Boiling needs a fire with real flames and something that can sit in it.";
     if (a.effect === "drink" && S.water + S.raw <= 0 && !nearStream(S) && !available(S, "snow")) return "You have nothing to drink.";
     if (a.effect === "eat" && !S.items.some((i) => R.ITEMS[i.id]?.kcal) && !S.forage) return "You have no food left.";
     if (a.effect === "first_aid" && !S.body.injuries.some((w) => !w.treated)) return "You have no untreated injuries.";
@@ -491,7 +511,9 @@ const Engine = (() => {
       const e = env(S), slow = 1 / (clamp(0.45 + e.light * 0.9, 0.45, 1) * (1 - S.body.fatigue * 0.004) * (0.6 + 0.4 * (m0.mind / 100)) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1));
       need = Math.round(clamp(Math.max(a.minutes, E.work * 0.6) * slow * (0.85 + rnd(S) * 0.4), E.min, E.max * 1.5));
       need = Math.max(5, Math.round(need * (1 - (S.progress[a.effect] && S.progress[a.effect].at === siteKey(S) ? S.progress[a.effect].part : 0))));
+      if (a.effect === "fire" && laid(S) && a.quality <= laid(S).quality) need = 5;
     }
+    if (["fire", "feed_fire"].includes(a.effect) && coals(S)) need = 10;
     const still = STILL.has(a.effect), sleep = a.effect === "sleep", b0 = Object.fromEntries(Object.entries(m0).map(([k, v]) => [k, R.band(v)])), e0 = env(S);
     const how = { mets: a.mets, still, sleep, lying: sleep || a.effect === "rest", away: a.effect === "move" };
     const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
@@ -534,6 +556,7 @@ const Engine = (() => {
       delete S.progress[a.effect];
     }
     outcome(S, a, res, out);
+    if (["other", "signal", "scout", "navigate"].includes(a.effect) && a.items.includes("matches")) strike(S, out); // struck for light, warmth or to be seen
     const base = { cut: 0.05, fall: 0.05, burn: 0.04, smoke: 0.08, soaking: 0.12, strain: 0.04, cold_hands: 0.05 };
     for (const h of a.hazards) if (couldHappen(S, h, a.effect) && rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
       if (h === "soaking") { S.wet = clamp(S.wet + 0.35, 0, 1); out.push({ type: "wet", text: nearStream(S) ? "You lose your footing at the water's edge and end up soaked." : "Kneeling and crawling in the wet, you soak through your clothes." }); }
@@ -576,19 +599,27 @@ const Engine = (() => {
     const hands = clamp(0.5 + s.mind / 200, 0.5, 1) * (S.body.core < 35.5 ? 0.7 : 1) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1);
     const lm = landmarkAt(S), wetOut = clamp((e.kind === "none" ? 0 : e.precip * (e.kind === "snow" ? 0.12 : 0.28)) * e.cv.rain * (1 - cv.rain), 0, 0.7);
     const say = (ok, note) => { res.ok = ok; res.note = note; };
-    switch (a.effect) {
+    switch (["fire", "feed_fire"].includes(a.effect) && coals(S) ? "revive_fire" : a.effect) {
+      case "revive_fire": { // blowing coals back to life takes tinder and wood, and never a match
+        res.chance = clamp([0.4, 0.65, 0.85, 0.94, 0.97][q] * (1 - 0.7 * wetOut) * (0.6 + 0.4 * hands), 0.05, 0.97);
+        if (roll < res.chance) { if (!st.wood) st.wood = 25; tend(st, a.size || "medium"); say(true, `You coax the coals back into flame, with no match needed. The wood on it should last about ${span(burnMins(st, st.fuel))}.`); }
+        else { st.coals -= 30; const left = coals(S); if (!left) st.coals = 0; say(false, left ? `The tinder smokes but won't catch. The coals should stay hot for about ${span(Math.max(5, Math.round(left / 5) * 5))} more.` : "The tinder smokes, and the last of the coals go dark."); }
+        break;
+      }
       case "fire": {
         const tools = a.items.map((i) => [i, R.ITEMS[i]?.ignite || 0]).sort((x, y) => y[1] - x[1])[0], own = tools && tools[1] ? tools[1] : 0;
         const p = clamp((own || 0.03) * [0.08, 0.35, 0.65, 0.92, 1.08][q] * (1 - wetOut) * (1 - clamp(e.gust * e.cv.wind * (1 - cv.wind) - 5, 0, 12) * (q >= 3 ? 0.02 : 0.045)) * hands * (lm?.drywood ? 1.15 : 1), 0.004, 0.97);
         res.chance = p;
         if (own && R.ITEMS[tools[0]].uses) spend(S, tools[0]);
-        if (tools?.[0] === "matches" && rnd(S) < 0.3) { spend(S, "matches"); out.push({ type: "note", text: "That was the last match." }); }
-        if (roll < p) { st.fire = clamp(0.4 + q * 0.14, 0.4, 1); st.fuel = 35 + q * 12; if (st.wood > 0) { st.fuel += Math.min(st.wood, 60); st.wood = Math.max(0, st.wood - 60); } S.lit++; say(true, `The fire catches and holds. With all your wood, it should last about ${span(burnMins(st, st.fuel + st.wood))} if you stay awake to feed it.`); }
+        if (tools?.[0] === "matches") strike(S, out); // 1 match for each try, whether it lights or not
+        S.laid = roll < p || !own ? null : { at: siteKey(S), min: S.min, quality: q, steps: a.steps };
+        if (roll < p) { const size = a.size || "medium"; st.wood += 25 + q * 9; st.fuel = 0; tend(st, size); S.lit++; say(true, `The fire catches and holds, ${size === "banked" ? "banked low" : "a " + size + " one"}. With all your wood, it should last about ${span(burnMins(st, st.fuel + st.wood))} if you stay awake to feed it.`); }
         else say(false, !own ? "Without a proper way to make a flame, all you get is sore hands and a little warm dust." : wetOut > 0.3 ? "The flame dies in the wet." : q < 2 ? "It flares, smokes and goes out. Something about the setup isn't right." : "It almost catches, then gutters out.");
         break;
       }
-      case "gather_wood": { const f = { F: 1, f: 0.9, c: 1.2 }[cellAt(S).cover] || 0.3, got = Math.round(res.actual * (3.2 + rnd(S) * 1.6) * f * (0.7 + q * 0.12) * (1 - Math.min(0.5, e.ground * 0.5)) * (0.4 + 0.6 * e.light)); st.wood += got; say(true, `You have a pile that would burn for about ${span(burnMins(st, st.wood))}.`); break; }
-      case "feed_fire": { if (!st.wood) st.wood = 25; const u = Math.min(st.wood, 240); st.fuel += u; st.wood -= u; st.fire = clamp(st.fire + 0.1, 0, 1); say(true, `The wood on it should last about ${span(burnMins(st, st.fuel))}${st.wood > 5 ? `, with about ${span(burnMins(st, st.wood))} more in the pile` : ""}.`); break; }
+      case "gather_wood": { const f = { F: 1, f: 0.9, c: 1.2 }[cellAt(S).cover] || 0.3, got = Math.round(res.actual * (3.2 + rnd(S) * 1.6) * f * (0.7 + q * 0.12) * (1 - Math.min(0.5, e.ground * 0.5)) * (0.4 + 0.6 * e.light)); st.wood += got; say(true, `You have a pile that would burn for about ${span(pileMins(st))}${st.fire > 0 ? "" : " as a medium fire"}.`); break; }
+      case "feed_fire": { const was = fireSize(st), size = a.size || (was === "banked" ? "medium" : was); if (!st.wood && size !== "banked") st.wood = 25; tend(st, size);
+        say(true, `${size === "banked" ? "You bank the fire: it burns low and slow under ash and thick wood. It" : (size === was ? "" : `It's a ${size} fire now. `) + "The wood on it"} should last about ${span(burnMins(st, st.fuel))}${st.wood > 5 ? `, and you have more in the pile` : ""}.`); break; }
       case "shelter": {
         const g = clamp((0.25 + q * 0.17) * (0.85 + rnd(S) * 0.3) * (0.8 + 0.2 * hands) * ("Ffcw".includes(cellAt(S).cover) ? 1 : cellAt(S).cover === "h" ? 0.85 : 0.65) * (best(S, "rain") ? 1.12 : 1), 0.1, 0.92), o = st.shelter;
         o.wind = Math.max(o.wind, g); o.rain = Math.max(o.rain, clamp(g * (a.steps.includes("cover") ? 1 : 0.6), 0, 0.92)); o.sun = Math.max(o.sun, g);
@@ -599,8 +630,8 @@ const Engine = (() => {
       case "insulate_clothes": S.stuffed = clamp(0.4 + q * 0.15, 0, 1) * (e.ground > 0.2 || e.kind !== "none" ? 0.75 : 1); say(true, "It's scratchy, but it traps warm air."); break;
       case "dry_clothes": say(S.wet < 0.3, S.wet < 0.3 ? "Your clothes are close to dry." : st.fire > 0 ? "They're drier, but still damp." : "Without a fire, they hardly dry at all."); break;
       case "collect_water": { const room = holds(S) - S.water - S.raw; if (room <= 0) say(true, "You find a creek, and everything you carry is already full."); else { S.raw += room; say(true, `You fill up with ${room.toFixed(1)} L of untreated water.`); } break; }
-      case "melt_snow": { const room = Math.max(0, holds(S) - S.water - S.raw), r = st.fire > 0 && canBoil(S) ? 1.2 : st.fire > 0 ? 0.6 : 0.15, got = Math.min(room, (r * res.actual) / 60); if (st.fire > 0 && canBoil(S)) S.water += got; else S.raw += got; if (st.fire <= 0) S.body.core -= 0.08; say(got > 0.05, got > 0.05 ? `You melt about ${got.toFixed(1)} L.` : "You get barely a mouthful."); break; }
-      case "treat_water": { const n = has(S, "purify_tabs") ? Math.min(S.raw, S.items.find((i) => i.id === "purify_tabs").qty * 1) : S.raw; if (!(st.fire > 0 && canBoil(S))) spend(S, "purify_tabs", Math.ceil(n)); if (roll < 0.45 + q * 0.14) { S.raw -= n; S.water += n; say(true, `${n.toFixed(1)} L is now safe to drink.`); } else say(false, "You can't be sure it worked. The water still isn't safe."); break; }
+      case "melt_snow": { const room = Math.max(0, holds(S) - S.water - S.raw), hot = st.fire > 0.2, r = hot && canBoil(S) ? 1.2 : hot ? 0.6 : st.fire > 0 || coals(S) ? 0.3 : 0.15, got = Math.min(room, (r * res.actual) / 60); if (hot && canBoil(S)) S.water += got; else S.raw += got; if (st.fire <= 0 && !coals(S)) S.body.core -= 0.08; say(got > 0.05, got > 0.05 ? `You melt about ${got.toFixed(1)} L.` : "You get barely a mouthful."); break; }
+      case "treat_water": { const n = has(S, "purify_tabs") ? Math.min(S.raw, S.items.find((i) => i.id === "purify_tabs").qty * 1) : S.raw; if (!(st.fire > 0.2 && canBoil(S))) spend(S, "purify_tabs", Math.ceil(n)); if (roll < 0.45 + q * 0.14) { S.raw -= n; S.water += n; say(true, `${n.toFixed(1)} L is now safe to drink.`); } else say(false, "You can't be sure it worked. The water still isn't safe."); break; }
       case "forage": { const cold = e.ground > 0.15, p = (cold ? 0.06 : 0.3) * (0.4 + q * 0.25); if (roll < p) { S.forage += Math.round(40 + rnd(S) * 90); say(true, "You find a little that you're sure is safe to eat."); } else say(false, cold ? "Under the snow there's nothing you'd trust." : "Nothing you can identify with confidence."); break; }
       case "trap": if (roll < 0.02 + q * 0.02) { S.forage += 350; say(true, "Against the odds, you catch something."); } else say(false, "The traps are set, but nothing comes."); break;
       case "signal": { const g = clamp((0.15 + q * 0.17) * (0.45 + 0.55 * e.cv.open) * (st.fire > 0 && a.steps.includes("smoke_or_flash") ? 1.3 : 1) + best(S, "signal") * 0.3, 0.05, 1); st.signal = Math.max(st.signal, g); S.signals++; if (S.search.window) hail(S, out, "air", 0.2 + g * 0.6); say(g > 0.3, g > 0.55 ? "Anyone flying over should see this." : g > 0.3 ? "It might be seen from above, with luck." : "From above, it would be lost among the trees."); break; }
@@ -672,9 +703,12 @@ const Engine = (() => {
 
   // ---- The whole turn
   function run(S, actions) {
-    const out = [], results = [], from = S.min;
+    const out = [], results = [], from = S.min; let struck = false;
     for (const raw of S.out ? [] : (actions || []).slice(0, 5)) {
-      const r = act(S, clean(S, raw), out);
+      const a = clean(S, raw), match = a.effect === "fire" && a.items.includes("matches") && !a.items.some((i) => i !== "matches" && R.ITEMS[i]?.ignite);
+      if (match && struck) continue; // 1 match at a time: after each one, the player decides whether to spend another
+      struck ||= match;
+      const r = act(S, a, out);
       results.push(r);
       if (S.status !== "play" || S.out || r.status === "interrupted" || r.status === "blocked") break;
       if (S.body.fatigue >= 99.5 && r.effect !== "sleep") { out.push({ type: "collapse", text: "Your legs fold. You sink down where you are and lose some time." }); results.push(act(S, clean(S, { effect: "sleep", minutes: 60, label: "Collapsed" }), out)); break; }
@@ -712,8 +746,9 @@ const Engine = (() => {
     };
     const alts = { rest: [{ effect: "rest", minutes: 60, mets: 1.3 }], shelter: [{ effect: "shelter", minutes: 90, mets: 5, quality: 3, done_steps: ["site", "frame", "cover", "ground"] }],
       travel: [{ effect: "move", minutes: 90, mets: 5.3, direction: "downhill" }], signal: [{ effect: "signal", minutes: 40, mets: 4, quality: 3, done_steps: ["open_place", "contrast", "big"] }] };
-    const ign = S.items.find((i) => R.ITEMS[i.id]?.ignite && i.qty > 0);
-    if (ign && !(site(S)?.fire > 0)) alts.fire = [{ effect: "gather_wood", minutes: 40, mets: 4.5, quality: 2 }, { effect: "fire", minutes: 25, mets: 2.5, quality: 3, items: [ign.id], done_steps: ["ignition", "tinder", "kindling", "fuel_ready", "dry_base"] }];
+    const ign = flame(S);
+    if (coals(S)) alts.fire = [{ effect: "feed_fire", minutes: 10, quality: 2 }];
+    else if (ign && !(site(S)?.fire > 0)) alts.fire = [{ effect: "gather_wood", minutes: 40, mets: 4.5, quality: 2 }, { effect: "fire", minutes: 25, mets: 2.5, quality: 3, items: [ign.id], done_steps: ["ignition", "tinder", "kindling", "fuel_ready", "dry_base"] }];
     const mine = avg(actions), others = Object.entries(alts).map(([k, v]) => ({ k, ...avg(v) })), top = others.slice().sort((a, b) => b.value - a.value)[0];
     delete S.belief;
     const gap = Math.max(0, top.value - mine.value), beaten = others.filter((o) => mine.value >= o.value - 1).length / others.length;
@@ -751,5 +786,5 @@ const Engine = (() => {
     return S;
   }
 
-  return { create, run, revive, reviveOdds, creekDist, EARSHOT, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
+  return { create, run, flame, matches, laid, coals, fireSize, pileMins, revive, reviveOdds, creekDist, EARSHOT, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
 })();

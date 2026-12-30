@@ -72,7 +72,25 @@ The recent weather is for the place named in your story. Weather saved with the 
 
 ## Your backpack
 
-Every run starts with a water bottle, a small compass, a book of matches and a Swiss Army knife. Your trip and the difficulty decide your snacks, water and any extras. Matches run out, and they don't make up for wet wood or a poor method.
+Every run starts with a water bottle, a small compass, a few matches and a Swiss Army knife. Your trip and the difficulty decide your snacks, water and any extras. 
+
+**Matches are counted.** You start with 7 to 10 on easy, 4 to 7 on normal and 2 to 4 on hard, and your pack always shows how many are left. Every try at lighting a fire uses 1, whether it catches or not. If it doesn't, the fire stays laid for 3 hours, so you can strike another match there in about 5 minutes or save it and improve your setup first. A match struck for light or to be seen is used up too. A lighter or fire-starter rod, if you have one, doesn't run out.
+
+## Keeping a fire going
+
+| Fire | Heat | Burns for, fully loaded |
+|---|---|---|
+| Small | low | about 3 h 45 min |
+| Medium | middle | about 3 h 35 min |
+| Big | high | about 4 h 20 min |
+| Banked | very low | about 7 h 40 min |
+
+- **You choose the size.** Say "keep it small" or "build it up". If you don't say, a new fire is medium. An hour of gathering in dense, dry forest by daylight burns for about 7 hours as a small fire, 4 h 30 min as a medium one and 3 h 15 min as a big one. Snow, darkness and thin forest all mean less wood.
+- **Awake beside it, you keep it fed** from your pile. Asleep or away, it has only the wood that's on it.
+- **Bank it before you sleep** and it burns low through most of a night. It gives little warmth, and it can't boil water until you build it back up.
+- **When the flames die, coals stay hot** for 1 to 2 hours, less in the rain. Add tinder and wood in that time and the fire usually comes back without a match.
+
+These numbers are set for game balance, not measured.
 
 ## Playing well
 
@@ -181,6 +199,6 @@ For a new version, rename the folder and the `-v1.0` files, then update `VERSION
 
 These need [Node.js](https://nodejs.org/).
 
-- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
-- `node tools/test-referee.mjs`: sends 48 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
+- `node tools/test-referee.mjs`: sends 53 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
