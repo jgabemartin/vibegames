@@ -161,6 +161,8 @@ const Engine = (() => {
 
   // ---- Heat. A one-compartment body: heat made, minus heat lost through clothing, breath, ground and wet cloth.
   // Clothing in clo (1 clo = 0.155 m²K/W). Shivering up to about 5 times resting [WMS-C]. Most coefficients are tuning.
+  // Creeks here run off mountains, so they're cold all year, and colder still with snow on the ground
+  const waterTemp = (e) => clamp(2 + 0.5 * e.temp, 0.5, e.ground > 0.03 ? 4 : 14);
   function heat(S, e, mets, h, o) {
     const b = S.body, k = b.mass / 70, REST = 81 * k, AREA = 1.8 * k ** 0.6;
     const cv = o.still ? cover(S) : { wind: 0, rain: 0, ground: 0, sun: 0 }, st = o.still ? site(S) : null;
@@ -169,9 +171,10 @@ const Engine = (() => {
     clo = clo * (1 - 0.65 * S.wet) * (1 - clamp(0.045 * wind * (1 - shell), 0, 0.5));
     const air = 0.62 / (1 + 0.9 * Math.sqrt(wind)), tEnv = e.temp + cv.wind * cv.rain * 5;
     const solar = e.sun * 0.35 * e.cv.light * (1 - cv.sun), fire = st && st.fire > 0 ? 230 * st.fire : coals(S, st) ? 14 : 0;
-    const dry = (AREA * (33 - tEnv)) / (0.155 * (clo + air)), wetLoss = S.wet * 75 * (1 + 0.12 * wind);
+    const bath = R.WATER[o.water], out = 1 - (bath?.part || 0), chill = bath ? AREA * R.WATER.loss * bath.part * (33 - waterTemp(e)) : 0;
+    const dry = (out * AREA * (33 - tEnv)) / (0.155 * (clo + air)), wetLoss = out * S.wet * 75 * (1 + 0.12 * wind);
     const groundLoss = o.still ? (o.lying ? 1.7 : 0.8) * (33 - clamp(e.temp, -4, 14)) * (1 - cv.ground) : 0;
-    const made = REST * mets, net = made * 0.92 + solar + fire - dry - wetLoss - groundLoss;
+    const made = REST * mets, net = made * 0.92 + out * (solar + fire) - dry - wetLoss - out * groundLoss - chill;
     let sweat = 0, shiver = 0, stored = 0;
     if (net >= 0) {
       const need = ((37 - b.core) * 67.5 * k) / h, warm = clamp(need, 0, Math.min(net, 130));
@@ -194,7 +197,7 @@ const Engine = (() => {
     const hit = e.precip * e.cv.rain * (1 - cv.rain) * (1 - 0.8 * Math.max(shell, best(S, "rain"))) * (e.kind === "snow" ? 0.12 : 0.3);
     const brush = !o.still && e.ground > 0.05 ? 0.05 * (1 - 0.6 * shell) : 0;
     const drying = (0.03 + 0.05 * (1 - e.rh / 100) + 0.008 * wind + (fire ? 0.3 * st.fire : 0) + (made > 200 ? 0.03 : 0)) * (hit > 0.05 ? 0.4 : 1) * (e.temp < 0 && !fire ? 0.5 : 1);
-    S.wet = clamp(S.wet + (hit + brush + sweat * 0.35 - drying) * h, 0, 1);
+    S.wet = bath ? Math.max(S.wet, bath.wet) : clamp(S.wet + (hit + brush + sweat * 0.35 - drying) * h, 0, 1);
     return { sweat, shiver: shiver / REST, net, warmEnough: net > -40 * k };
   }
 
@@ -463,6 +466,7 @@ const Engine = (() => {
     return {
       label: String(a.label || effect).slice(0, 80), effect, tech: E.tech || null, steps, quality: q, items,
       missing: list(a.items).filter((i) => i && !S.items.some((x) => x.id === i && x.qty > 0)).slice(0, 3).map(String),
+      water: ["wading", "in_it"].includes(a.in_water) ? a.in_water : "",
       size: R.FIRES[a.fire_size] ? a.fire_size : "",
       minutes: clamp(Math.round(num(a.minutes, 20)), E.min, E.max), mets: clamp(num(a.mets, 2), E.mets[0], E.mets[1]),
       materials: list(a.materials).filter((m) => R.MATERIALS.includes(m)), hazards: [...new Set(list(a.hazards).filter((h) => R.HAZARDS.includes(h)))].slice(0, 2),
@@ -523,8 +527,12 @@ const Engine = (() => {
       if (a.effect === "move") {
         how.mets = clamp(5.3 * ({ slow: 0.8, normal: 1, fast: 1.3 }[a.pace]) + e.ground * 3 * (1 - best(S, "snow")), 3, 9);
         const w = walk(S, mv, dt, e, out);
+        if (w.blocked && !res.actual && a.water && nearStream(S)) how.water = a.water;
         if (w.blocked) { res.status = w.arrived ? "done" : "blocked"; res.note = w.blocked; if (!res.actual) { tick(S, 5, how, out); res.actual = 5; } break; }
       }
+      how.water = a.water && nearStream(S) ? a.water : ""; // only where there is water to be in
+      if (how.water === "in_it") how.mets = Math.min(how.mets, 2.5); // the current does the work, so there's little heat from effort
+      if (how.water && !res.water) { const T = waterTemp(e), icy = T < 6 ? "icy" : T < 11 ? "very cold" : "cold"; res.water = how.water; out.push({ type: "soak", text: how.water === "in_it" ? `You're in the water, and it's ${icy}. It takes your breath away and soaks you to the skin.` : `The water is ${icy}. It fills your boots and soaks your legs.` }); }
       const t = tick(S, dt, how, out);
       res.actual += dt; for (const x of out.slice(mark)) x.min ??= S.min;
       if (S.sim) { if (ended(S)) break; continue; }
@@ -537,7 +545,7 @@ const Engine = (() => {
       const left = need - res.actual, s = scores(S);
       let why = out.slice(mark).some((x) => x.stop) ? "something_noticed" : out.slice(mark).some((x) => x.type === "injury") ? "injury" : null;
       if (!why && left >= 15) {
-        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { why = "condition_" + k; b0[k] = R.band(s[k]); break; }
+        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { why = k === "core" && how.water && S.body.core < 37 ? "cold_water" : "condition_" + k; b0[k] = R.band(s[k]); break; }
         if (why === "condition_injury") { // say which one, and why it's worse
           const b = S.body, bled = b.injuries.filter((w) => w.bleed > 0).sort((x, y) => y.bleed - x.bleed)[0], w = R.score("blood", b.blood) <= s.injury && bled || b.injuries.slice().sort((x, y) => y.sev - x.sev)[0], it = w.name.replace(/^an? /, "");
           out.push({ type: "worse", text: w === bled ? `You've lost a lot of blood from the ${it}.` : `The ${it} from earlier ${/ribs|fingers/.test(it) ? "are" : "is"} getting worse with all this moving around.` });

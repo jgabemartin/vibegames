@@ -121,6 +121,10 @@ const Rules = (() => {
     seen: { peace: 91, body: 79, light: 76, time: 75, place: 72, joy: 70, unity: 69, border: 61, senses: 60, insight: 54, presence: 51, tunnel: 47, thoughts: 44, past: 26 },
   };
 
+  // Being in a creek or lake. part: how much of the body the water chills; wet: how wet clothes get. Water takes heat far faster than
+  // air. loss, in W/m²K, is tuned so that near-freezing water brings on hypothermia within the hour. Tuning
+  const WATER = { wading: { part: 0.2, wet: 0.35 }, in_it: { part: 1, wet: 1 }, loss: 15 };
+
   // How big a fire is kept. heat: 0 to 1; hold: the most wood it can have on it; coals: minutes they stay hot after the flames die.
   // One hour of ordinary gathering in dense, snow-free forest by day is about 165 units of wood. All tuning
   const FIRES = { banked: { heat: 0.15, hold: 85, coals: 120 }, small: { heat: 0.4, hold: 85, coals: 60 }, medium: { heat: 0.7, hold: 130, coals: 90 }, big: { heat: 1, hold: 220, coals: 120 } };
@@ -129,5 +133,5 @@ const Rules = (() => {
   // Jobs that never go ahead until the player has said how. Engine.described checks it
   const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
-  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, FIRES, burnRate, FAINT, NDE };
+  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, WATER, FIRES, burnRate, FAINT, NDE };
 })();

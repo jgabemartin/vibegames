@@ -105,7 +105,14 @@ input:not([type="checkbox"]), select { display: block; width: 100%; margin-top: 
 /* Choosing a location: nothing else of the game shows */
 body:has(#start[open]) > :is(#top, #tabs, #game) { visibility: hidden; }
 #start::backdrop { background: var(--bark); }
-#start:has(#step-area:not([hidden])) { border: 0; background: none; } #step-area:not([hidden]) ~ #credits { display: none; }
+#start:has(:is(#step-welcome, #step-area):not([hidden])) { border: 0; background: none; } :is(#step-welcome, #step-area):not([hidden]) ~ #credits { display: none; }
+/* The first screen: the logo, what the game is, and the way in */
+#start-title:has(+ #step-welcome:not([hidden])) { display: none; }
+#step-welcome img { display: block; width: 100%; height: auto; margin: 0 0 26px; }
+#step-welcome p { font: 18px/1.5 var(--story); margin: 0 0 14px; max-width: 60ch; }
+.keep { white-space: nowrap; }
+#step-welcome button { width: 100%; margin: 12px 0 0; }
+#step-welcome:not([hidden]) + #resume { margin-top: 12px; }
 .ridge { display: block; width: 100%; height: 130px; border-radius: 4px; margin-bottom: 14px; }
 #about { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 24px; margin-bottom: 18px; }
 #about > :last-child { grid-column: 1 / -1; }

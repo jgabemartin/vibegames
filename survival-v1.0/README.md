@@ -37,6 +37,8 @@ You pay Anthropic for what you use. These are estimates, not measurements. The d
 
 ## Starting a run
 
+The first screen introduces the game. From there you choose a location, or continue your last run if you have one.
+
 1. **Pick an area.** Each card shows its real skyline.
 2. **Read about it.** The next card covers the terrain, the weather and what can kill you there. Your name, difficulty and API key are here too. Click **Start**.
 3. **Read your story.** It has the screen to itself: where you were going, how you got lost and who will miss you, then a list of what's in your pack and the **KEY INFORMATION**: which way a plowed road lies.
@@ -91,6 +93,10 @@ Every run starts with a water bottle, a small compass, a few matches and a Swiss
 - **When the flames die, coals stay hot** for 1 to 2 hours, less in the rain. Add tinder and wood in that time and the fire usually comes back without a match.
 
 These numbers are set for game balance, not measured.
+
+## Cold water
+
+Creeks and lakes here are cold all year. Floating, swimming or falling in soaks you to the skin and pulls heat out of you many times faster than air. In winter, half an hour in a creek is enough for dangerous cold, and an hour can knock you out. Wading soaks your legs and costs less. Getting out doesn't end it: wet clothes keep chilling you until you dry them.
 
 ## Playing well
 
@@ -175,6 +181,7 @@ None of them reviewed or endorsed this game.
 ## Files
 
 - `index.html`, `style-v1.0.css`, `fonts-v1.0.css`: layout, styling and typefaces
+- `images/logo-v1.0.webp`: the logo on the first screen, trimmed and shrunk from the original PNG beside it
 - `game-v1.0.js`: screens, turns, saving, practice buttons and the debrief
 - `ai-v1.0.js`: the referee and storyteller instructions, and calls to Claude
 - `engine-v1.0.js`: the simulation: dice, time, body, travel, searchers and decision scoring
@@ -199,6 +206,6 @@ For a new version, rename the folder and the `-v1.0` files, then update `VERSION
 
 These need [Node.js](https://nodejs.org/).
 
-- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `water`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
-- `node tools/test-referee.mjs`: sends 53 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
+- `node tools/test-referee.mjs`: sends 56 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.

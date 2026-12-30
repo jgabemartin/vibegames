@@ -265,12 +265,14 @@
     if (S.intro) { lock(true); return openIntro(); }
     if (S.status !== "play") finish(); else if (S.out) { if (S.out.told) choices(); else { lock(true); goUnder(!S.practice).finally(() => { lock(false); save(); }); } } else if (S.practice || S.plan === null) choices();
   }
-  function openStart() {
+  function openStart(first) { // first: the page has just opened, so introduce the game before the choice of location
     let can = false; try { const d = JSON.parse(store(SAVE)); can = d?.S?.version === VERSION && d.S.v === 2 && d.S.status === "play" && d.S.chat.length > 0; } catch (e) { /* unreadable save */ }
     $("resume").hidden = !can; $("p-key").placeholder = AI.key() ? "Using the key you entered" : "sk-ant-..."; $("p-remember").checked = AI.remembered(); $("forget").hidden = !AI.key();
     $("keysay").textContent = AI.key() ? ": ready" : ": needs a key"; $("keybox").open = !AI.key() && !mock;
     step(null);
+    if (first) $("step-welcome").hidden = !($("step-area").hidden = true);
     if (!$("start").open) $("start").showModal();
+    if (first) { $("welcome-go").focus(); $("start").scrollTop = 0; }
     ridges();
   }
   // The real place this run's story is set in: one the last 19 runs in this area didn't use. With a place, notes it as used
@@ -283,6 +285,7 @@
   }
   // Step one: where. Step two: what that place is like, and the settings
   function step(id) {
+    $("step-welcome").hidden = true;
     $("step-area").hidden = !!id; $("step-setup").hidden = !id; $("start-title").textContent = id ? AREAS[id].name : "Survival!";
     if (id) {
       area = id; const A = AREAS[id]; $("resume").hidden = true; $("start-msg").textContent = ""; $("lead").textContent = A.intro; $("about-pic").dataset.loc = A.places[0];
@@ -304,6 +307,7 @@
   }
   for (const id of ["p-model", "s-model"]) $(id).innerHTML = Object.entries(AI.MODELS).map(([k, m]) => `<option value="${k}"${k === AI.model() ? " selected" : ""}>${m.name.replace("Claude ", "")}: ${m.run}</option>`).join("");
   document.querySelectorAll(".area").forEach((b) => { const A = AREAS[b.dataset.area]; b.querySelector("b").textContent = A.name; b.querySelector("canvas").dataset.loc = A.places[0]; b.onclick = () => { Sfx.init(); step(b.dataset.area); }; });
+  $("welcome-go").onclick = () => { Sfx.init(); openStart(); };
   $("back").onclick = () => openStart();
   $("intro-go").onclick = enter;
   $("intro").addEventListener("cancel", (e) => { e.preventDefault(); enter(); });
@@ -328,5 +332,5 @@
   $("tabs").onclick = (e) => { const t = e.target.dataset.tab; if (!t) return; $("game").dataset.tab = t; document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === t)); refresh(); };
   addEventListener("resize", () => { refresh(); ridges(); });
   document.fonts?.ready.then(() => S && refresh());
-  openStart();
+  openStart(true);
 })();
