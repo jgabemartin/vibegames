@@ -311,10 +311,10 @@
       cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const lo = Math.min(...L.elev), hi = Math.max(...L.elev), sky = g.createLinearGradient(0, 0, 0, H), cold = L.area === "adirondacks";
       sky.addColorStop(0, cold ? "#34475c" : "#3f5450"); sky.addColorStop(1, cold ? "#d9a68a" : "#c9b98f"); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      if (L.boat) { // flat country: a gray lake with a small boat on it, and snow
+      if (L.boat) { // flat country: a gray lake and snow
         const deep = g.createLinearGradient(0, 0, 0, H); deep.addColorStop(0, "#3a4650"); deep.addColorStop(0.5, "#8b98a0"); g.fillStyle = deep; g.fillRect(0, 0, W, H);
-        const wave = (y, a, len, x) => y + Math.sin(x / len) * a + Math.sin(x / (len * 0.43) + 1) * a * 0.4; let bx = W * 0.62, by = 0;
-        for (let k = 0; k < 5; k++) { const y = H * (0.5 + 0.11 * k), a = 2 + k * 1.6, len = 16 + k * 9; if (k === 3) { by = wave(H * 0.72, 5.2, 34, bx); g.fillStyle = "#1d1512"; g.beginPath(); g.moveTo(bx - 27, by - 7); g.quadraticCurveTo(bx, by + 13, bx + 27, by - 7); g.fill(); g.fillStyle = "#ee8a4a"; g.fillRect(bx - 5, by - 18, 10, 13); g.beginPath(); g.arc(bx, by - 22, 4, 0, 7); g.fill(); g.strokeStyle = "#1d1512"; g.lineWidth = 2; g.beginPath(); g.moveTo(bx - 40, by + 5); g.lineTo(bx - 4, by - 11); g.moveTo(bx + 40, by + 5); g.lineTo(bx + 4, by - 11); g.stroke(); }
+        const wave = (y, a, len, x) => y + Math.sin(x / len) * a + Math.sin(x / (len * 0.43) + 1) * a * 0.4;
+        for (let k = 0; k < 5; k++) { const y = H * (0.5 + 0.11 * k), a = 2 + k * 1.6, len = 16 + k * 9;
           g.fillStyle = `rgb(${[92, 110, 120].map((v, i) => Math.round(v + ([20, 32, 40][i] - v) * (k / 4)))})`; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 3) g.lineTo(x, wave(y, a, len, x)); g.lineTo(W, H); g.fill(); }
         g.fillStyle = "rgba(240,244,246,.75)"; for (let i = 0; i < W / 4; i++) { const x = (i * 97.3) % W, y = (i * 53.7) % H, z = 1 + (i % 3) * 0.6; g.fillRect(x, y, z * 2.2, z); }
         return;
