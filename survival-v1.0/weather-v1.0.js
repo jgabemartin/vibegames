@@ -87,7 +87,7 @@ const Weather = (() => {
     };
   }
 
-  // NWS wind chill, in °C. Shown to the player only; the body model uses temperature and wind directly.
+  // NWS wind chill, in °C. The body model uses it for the extra heat that wind takes; see WINDCHILL in the rules.
   function feels(tC, ms) {
     const t = tC * 1.8 + 32, v = ms * 2.237;
     if (t > 50 || v < 3) return tC;

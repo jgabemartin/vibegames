@@ -101,6 +101,8 @@ You start in an open rowboat in a blizzard, with the shore out of sight. The ope
 
 - **Go ashore** and you're off the water soonest, but on an empty beach with a closed park behind it. **Keep rowing** for the creek and it's a longer pull, to sheltered water, and a shorter walk to the village.
 - **The wind decides how hard each one is.** It pushes the boat the whole time, even while you rest. Rowing into it is slow, and a wind off the land can carry you out.
+- **The harder it blows, the higher the waves,** the wetter you get from spray, and the more water comes over the side.
+- **Rowing wears you out.** It's hard work in calm water and harder in waves, into the wind or with water in the boat. A slower pace costs less Stamina.
 - **Waves put water in the boat.** Bail before it gets heavy. A full boat can roll and leave you in the lake, holding on to the hull. You can try to right it or kick for shore.
 - **The map fills in along the way you row,** as far as you can see, which in a blizzard is only the water around you.
 - **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. It costs Warmth however you do it, and just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer.
@@ -112,6 +114,10 @@ You start in an open rowboat in a blizzard, with the shore out of sight. The ope
 ## Cold water
 
 Creeks and lakes here are cold all year. Floating, swimming or falling in soaks you to the skin and pulls heat out of you many times faster than air. In winter, half an hour in a creek is enough for dangerous cold, and an hour can knock you out. Wading soaks your legs and costs less. Getting out doesn't end it: wet clothes keep chilling you until you dry them.
+
+## Wind chill
+
+Below about 50°F, wind takes heat from you faster than still air does, even while you're working hard. Wet clothes make it worse, and a windproof layer, shelter or a fire makes it better. The extra chill follows the National Weather Service's wind chill formula; how much Warmth it costs was chosen for the game.
 
 ## Letting time pass
 
@@ -162,7 +168,7 @@ Decision quality is judged on what you could have known at the time, not on luck
 
 - **Weather:** real hourly records from [Open-Meteo](https://open-meteo.com/). The forecast you remember is the real one from the day before, mistakes included. The lake's four blizzards are records for a point just offshore, starting December 24, 2022, February 16, 2025, December 26, 2025 and February 18, 2026. The game adds blowing snow, which the records leave out, so you see less than they say.
 - **Sun and moon:** calculated for the terrain and date, using NOAA's method for the sun.
-- **The lake:** wave height comes from the wind and how far it has blown over open water, using the JONSWAP formula. How the boat rows, drifts, fills and rolls was chosen to play well. The roads, their names, the village, the fire station and the number of buildings in each square are real. The rest is made up: every road staying buried for 72 hours, the power cut, the empty farms, and which houses are lit or can shelter you. Those are picked at random and say nothing about the real ones.
+- **The lake:** wave height comes from the wind and how far it has blown over open water, using the JONSWAP formula. Waves never fall below half their open-lake height, even close to land, so high wind always means high waves; that part was chosen for the game. How the boat rows, drifts, fills and rolls was chosen to play well. The roads, their names, the village, the fire station and the number of buildings in each square are real. The rest is made up: every road staying buried for 72 hours, the power cut, the empty farms, and which houses are lit or can shelter you. Those are picked at random and say nothing about the real ones.
 - **Land:** real elevations in all five pieces of terrain. Trails, logging roads, lakes, lean-tos, trailheads and the fire lookout come from OpenStreetMap, and forest type comes from USGS satellite maps. Creeks are worked out from the slopes and checked against mapped ones.
 - **Not a real map:** everything is rounded to 250 m squares, and some landmarks are invented (such as the cabins, boulders and hollow trees). The opening story names a real place, but the land, the names on the map and the way to the road belong to the piece of terrain being used, not that place. Never use it to find your way.
 - **Passing out:** the chances of waking are made up for play. In real life, people this cold, dry or hurt often don't wake without help.

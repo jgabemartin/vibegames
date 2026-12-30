@@ -65,7 +65,7 @@ const Rules = (() => {
     forage: { min: 15, max: 180, mets: [2.5, 5], tech: "forage" }, trap: { min: 20, max: 180, mets: [2, 5], tech: "forage" },
     signal: { min: 5, max: 150, mets: [2, 6], tech: "signal", work: 40 }, signal_sound: { min: 1, max: 60, mets: [1.5, 3] },
     first_aid: { min: 3, max: 60, mets: [1.3, 3], tech: "first_aid", work: 15 }, craft: { min: 5, max: 120, mets: [1.5, 4] },
-    row: { min: 5, max: 240, mets: [3, 9] }, bail: { min: 5, max: 60, mets: [3, 6] }, other: { min: 1, max: 120, mets: [1, 6] },
+    row: { min: 5, max: 240, mets: [3, 10] }, bail: { min: 5, max: 60, mets: [3, 6] }, other: { min: 1, max: 120, mets: [1, 6] },
   };
   const COMPASS = { north: 0, northeast: 45, east: 90, southeast: 135, south: 180, southwest: 225, west: 270, northwest: 315 };
   const DIRECTIONS = [...Object.keys(COMPASS), "downhill", "uphill", "downstream", "upstream", "trail", "trail_down", "trail_up", "backtrack", "to_landmark", "to_shore", "wander", "none"];
@@ -132,12 +132,19 @@ const Rules = (() => {
 
   // Being in a creek or lake. part: how much of the body the water chills; wet: how wet clothes get. Water takes heat far faster than
   // air. loss, in W/m²K, is tuned so that near-freezing water brings on hypothermia within the hour. Tuning
+  // Wind chill takes heat from the face, hands and every gap in the clothing. gap: degrees C that the wind makes it feel colder.
+  // rate: W lost per degree, which shivering can't win back; sag: how far below 37 C a body working hard settles, per degree, up to most.
+  // It fades out at deep times that, where skin blood flow has shut down; past there, wet clothes and cold air do the rest (tuning)
+  const WINDCHILL = { rate: 3, sag: 0.03, most: 0.35, deep: 1.4 };
   const WATER = { wading: { part: 0.2, wet: 0.35, legs: 0.8 } /* legs: how much of the chill shivering can't make up for, because cold legs send cold blood back to the core (tuning) */, in_it: { part: 1, wet: 1 }, shore: { part: 0.25, wet: 0 } /* wading in from the boat; land() decides how wet they get */, loss: 15 };
 
   // An open rowboat. speed: m per hour in calm water; drift: the part of the wind's speed that a boat is pushed along at; head: speed lost for
   // each m/s of wind against you; kick: m per hour swimming with a swamped hull. Wave height follows the JONSWAP fetch formula,
   // H = 0.0016 * sqrt(g * fetch / wind^2) * wind^2 / g. Everything else is tuning
-  const BOAT = { speed: 4000, drift: 0.022, head: 0.021, kick: 600, open: 60000, wave: (wind, fetch) => 0.0016 * Math.sqrt((9.81 * fetch) / Math.max(1, wind * wind)) * ((wind * wind) / 9.81) };
+  // bow: share of the wind's push on a boat kept pointed by the oars, next to one lying side-on (tuning)
+  // lee: waves never drop below this share of what the wind would raise on the open lake, so high wind always means high waves (tuning).
+  // mets: rowing effort by pace, from the Compendium of Physical Activities (7 moderate, 8.5 vigorous). strain: how fast arms and back tire next to walking at the same effort, plus more per meter of wave (tuning).
+  const BOAT = { lee: 0.5, bow: 0.5, spray: 0.42, mets: { slow: 5.5, normal: 7, fast: 8.5 }, strain: 1.25, rough: 0.3, speed: 4000, drift: 0.022, head: 0.021, kick: 600, open: 60000, wave: (wind, fetch) => 0.0016 * Math.sqrt((9.81 * fetch) / Math.max(1, wind * wind)) * ((wind * wind) / 9.81) };
 
   // How big a fire is kept. heat: 0 to 1; hold: the most wood it can have on it; coals: minutes they stay hot after the flames die.
   // One hour of ordinary gathering in dense, snow-free forest by day is about 165 units of wood. All tuning
@@ -147,5 +154,5 @@ const Rules = (() => {
   // Jobs that never go ahead until the player has said how. Engine.described checks it
   const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
-  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, BOAT, FIRES, burnRate, FAINT, NDE };
+  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, WINDCHILL, BOAT, FIRES, burnRate, FAINT, NDE };
 })();
