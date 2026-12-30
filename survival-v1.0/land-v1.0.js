@@ -16,6 +16,7 @@ const Land = (() => {
     { names: ["a faded survey marker", "a line of old paint blazes", "a rusted tin sign, unreadable"], seen: 160, note: "Someone marked this once.", on: "Ffh" },
     { names: ["a hunter's tree stand", "a bough-roofed deer blind"], seen: 250, note: "Empty, and not used this season.", on: "Ffh" },
   ];
+  const HOMES = { lit: 6, apart: 2.8, seen: 900 }; // where no road is plowed: lit places in the village, squares between dark buildings, and meters a light shows in clear air. Tuning
   const memo = new Map();
 
   function make(base, seed) {
@@ -35,6 +36,13 @@ const Land = (() => {
     const plowed = new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)));
     // Real shelters are in better or worse repair
     const landmarks = base.landmarks.map((l) => (l.wears && r() < 0.35 ? { ...l, name: l.wears, note: "Half of it has come down.", shelter: { wind: 0.45, rain: 0.35, ground: 0.2, sun: 0.4 } } : l));
+    // Where every road is buried, help is in the village: the fire station, and a few houses with someone home. The farms outside it are dark, but they're shelter
+    const homes = []; if (base.homeSites) {
+      const at = (i) => [Math.floor(i / N), i % N], mix = (list) => list.map((i) => [r(), i]).sort((x, y) => x[0] - y[0]).map((x) => at(x[1])), clear = (a, b, d) => landmarks.every((l) => Math.hypot(l.r - a, l.c - b) >= d), names = base.home_names.slice(), darks = base.dark_names.flatMap((d) => d.names.map((name) => ({ ...d, name }))).map((d) => [r(), d]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+      homes.push(landmarks.find((l) => l.id === base.station));
+      for (const [a, b] of mix(base.homeSites)) if (homes.length < HOMES.lit && names.length && clear(a, b, 1.5)) { const h = { id: "home" + homes.length, r: a, c: b, name: names.splice(Math.floor(r() * names.length), 1)[0], seen: HOMES.seen, lit: true, note: "Someone is home." }; homes.push(h); landmarks.push(h); }
+      for (const [a, b] of mix(base.darkSites)) if (darks.length && clear(a, b, HOMES.apart)) { const d = darks.pop(); landmarks.push({ id: "dark" + darks.length, r: a, c: b, name: d.name, seen: 300, note: d.note, shelter: d.shelter, drywood: d.drywood }); }
+    }
     const list = base.odds || ODDS, kinds = [...list, ...list].map((o) => [r(), o]).sort((x, y) => x[0] - y[0]).slice(0, Math.round(6 + (N - 40) / 5 + r() * 3)).map((x) => x[1]), used = new Set();
     kinds.forEach((o, k) => {
       for (let t = 0; t < 60; t++) {
@@ -46,7 +54,7 @@ const Land = (() => {
         const name = pick(names); used.add(name); landmarks.push({ id: "odd" + k, r: a, c: b, name, seen: o.seen, note: o.note, shelter: o.shelter, drywood: o.drywood }); if (o.clear) cover[a][b] = "m"; return;
       }
     });
-    const L = { ...base, key, cover: cover.map((x) => x.join("")), tracks, landmarks };
+    const L = { ...base, ...(base.homeSites ? { roads: homes.map((h) => ({ id: h.id, name: h.name, cells: [[h.r, h.c]] })) } : {}), key, cover: cover.map((x) => x.join("")), tracks, landmarks };
     if (memo.size > 12) memo.clear(); memo.set(key, L); return L;
   }
 
@@ -68,7 +76,8 @@ const Land = (() => {
     const B = L.boat, [lo, hi] = FROM[difficulty], land = [], can = []; for (let a = 0; a < L.n; a++) for (let b = 0; b < L.n; b++) if (L.cover[a][b] === "b") land.push([a, b]);
     for (let a = 0; a < L.n; a++) for (let b = B.cols[0]; b <= B.cols[1]; b++) { if (L.cover[a][b] !== "o") continue; const d = land.reduce((m, [y, x]) => Math.min(m, Math.hypot(y - a, x - b)), 1e9) * L.cell; if (d >= lo && d <= hi) can.push({ r: a, c: b, d }); }
     const far = can.filter((s) => !avoid.some(([y, x]) => Math.hypot(y - s.r, x - s.c) * L.cell < 1000)), pool = far.length ? far : can, s = pool[Math.floor(r() * pool.length)], h = L.landmarks.find((l) => l.id === B.harbor), dx = h.c - s.c, dy = h.r - s.r;
-    return { r: s.r, c: s.c, go: B.shore, hints: [`Shore is to the ${B.shore}, about ${miles(s.d)} away when you last saw it. ${h.name.charAt(0).toUpperCase() + h.name.slice(1)}, where the water is sheltered and people live close by, is to the ${side(dx, dy)}, about ${miles(Math.hypot(dx, dy) * L.cell)} away.`] };
+    const v = L.landmarks.find((l) => l.id === L.station), way = (d, plus, minus) => `${miles(Math.abs(d) * L.cell)} ${d > 0 ? plus : minus}`;
+    return { r: s.r, c: s.c, go: B.shore, hints: [`Shore is to the ${B.shore}, about ${miles(s.d)} away when you last saw it. The storm has buried every road and knocked out the power. The farms are dark and empty, and nobody can come looking for you. To be rescued, you have to walk to the village of Hamlin, where the fire station is open. It's inland, about ${way(v.r - s.r, "south", "north")} and ${way(v.c - s.c, "east", "west")} of you, and Lake Road runs into it. The mouth of Sandy Creek, where the water is sheltered, is to the ${side(dx, dy)}, about ${miles(Math.hypot(dx, dy) * L.cell)} away, and closer to the village.`] };
   }
   function start(L, r, difficulty, avoid = []) {
     if (L.boat) return afloat(L, r, difficulty, avoid);

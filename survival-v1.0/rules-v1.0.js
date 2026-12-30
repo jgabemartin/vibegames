@@ -48,6 +48,7 @@ const Rules = (() => {
     m: { name: "open meadow", wind: 0.95, rain: 1, light: 1, speed: 0.9, see: 1, open: 1, snow: 1.1 },
     o: { name: "open water", wind: 1.25, rain: 1, light: 1, speed: 0.5, see: 1.2, open: 1, snow: 0 },
     b: { name: "a stony beach, crusted with ice", wind: 1.05, rain: 1, light: 1, speed: 0.6, see: 1.1, open: 1, snow: 0.7 },
+    v: { name: "streets of dark houses", wind: 0.6, rain: 1, light: 1, speed: 0.9, see: 0.5, open: 0.6, snow: 1 },
     r: { name: "bare rock and scree", wind: 1.1, rain: 1, light: 1, speed: 0.55, see: 1.2, open: 0.9, snow: 0.7 },
   }; // tuning
 
@@ -131,7 +132,7 @@ const Rules = (() => {
 
   // Being in a creek or lake. part: how much of the body the water chills; wet: how wet clothes get. Water takes heat far faster than
   // air. loss, in W/m²K, is tuned so that near-freezing water brings on hypothermia within the hour. Tuning
-  const WATER = { wading: { part: 0.2, wet: 0.35 }, in_it: { part: 1, wet: 1 }, loss: 15 };
+  const WATER = { wading: { part: 0.2, wet: 0.35 }, in_it: { part: 1, wet: 1 }, shore: { part: 0.25, wet: 0 } /* wading in from the boat; land() decides how wet they get */, loss: 15 };
 
   // An open rowboat. speed: m per hour in calm water; drift: the part of the wind's speed that a boat is pushed along at; head: speed lost for
   // each m/s of wind against you; kick: m per hour swimming with a swamped hull. Wave height follows the JONSWAP fetch formula,

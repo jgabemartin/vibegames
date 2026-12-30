@@ -14,12 +14,13 @@ const nb = (i) => {
 };
 // What's particular to each area. Landmarks marked real come from OpenStreetMap, under plain names.
 const LANDMARKS_ONTARIO = [
-  { id: "harbor", r: 27, c: 31, name: "the mouth of Sandy Creek", seen: 500, note: "The creek runs out between low banks, and the waves can't follow you in." },
-  { id: "pavilion", r: 21, c: 11, name: "an open picnic pavilion", seen: 250, note: "A big roof on posts, closed for the winter. Drifts have built up along one side.", shelter: { wind: 0.3, rain: 0.8, ground: 0.4, sun: 0.7 } },
-  { id: "bathhouse", r: 20, c: 9, name: "a shuttered beach building", seen: 250, note: "Locked, with plywood over the windows. The deep doorway is out of the wind.", shelter: { wind: 0.6, rain: 0.7, ground: 0.4, sun: 0.7 } },
-  { id: "office", r: 23, c: 13, name: "a dark park office", seen: 250, note: "Locked for the season. Nobody has been here in weeks.", shelter: { wind: 0.5, rain: 0.6, ground: 0.4, sun: 0.6 } },
-  { id: "camp", r: 26, c: 16, name: "the footings of an old camp", seen: 200, note: "Stone steps that lead up to nothing." },
-  { id: "gate", r: 25, c: 22, name: "a closed road gate", seen: 200, note: "Nobody has been through it lately." },
+  { id: "station", r: 44, c: 29, name: "the Hamlin fire station", seen: 900, lit: true, note: "The bay doors are lit up, and people are moving inside." }, // 1503 Lake Road
+  { id: "harbor", r: 23, c: 37, name: "the mouth of Sandy Creek", seen: 500, note: "The creek runs out between low banks, and the waves can't follow you in." },
+  { id: "pavilion", r: 17, c: 17, name: "an open picnic pavilion", seen: 250, note: "A big roof on posts, closed for the winter. Drifts have built up along one side.", shelter: { wind: 0.3, rain: 0.8, ground: 0.4, sun: 0.7 } },
+  { id: "bathhouse", r: 16, c: 15, name: "a shuttered beach building", seen: 250, note: "Locked, with plywood over the windows. The deep doorway is out of the wind.", shelter: { wind: 0.6, rain: 0.7, ground: 0.4, sun: 0.7 } },
+  { id: "office", r: 19, c: 19, name: "a dark park office", seen: 250, note: "Locked for the season. Nobody has been here in weeks.", shelter: { wind: 0.5, rain: 0.6, ground: 0.4, sun: 0.6 } },
+  { id: "camp", r: 22, c: 22, name: "the footings of an old camp", seen: 200, note: "Stone steps that lead up to nothing." },
+  { id: "gate", r: 21, c: 28, name: "a closed road gate", seen: 200, note: "Nobody has been through it lately." },
 ];
 const PLACES = {
   rainier: {
@@ -74,8 +75,10 @@ const PLACES = {
   },
   // Flat farmland beside a Great Lake. lake: open water (o) with an ice-edged beach (b), a boat to start in, and creeks where they're mapped, as the land is too flat to work them out
   ontario: {
-    label: "Lake Ontario shoreline", variable: "LOC_ONTARIO", head: { id: "ontario", name: "Lake Ontario shoreline, New York" }, baseElev: 80, rock: 1e4, alpine: 1e4, creek: 1e9, lake: 75, road: "a plowed town road",
-    plowed: (w) => w.kind === "secondary" || /Moscow Road|North Hamlin Road|Church Road|Brick Schoolhouse|Sandy Harbor Drive|Westphal/.test(w.name), // in the storm only the main town roads, and the lane by the creek, are kept open
+    label: "Lake Ontario shoreline", variable: "LOC_ONTARIO", head: { id: "ontario", name: "Lake Ontario shoreline, New York" }, baseElev: 80, rock: 1e4, alpine: 1e4, creek: 1e9, lake: 75,
+    plowed: () => false, // the storm has buried every road
+    village: (r, c) => r >= 41 && r <= 50 && c >= 28 && c <= 34, built: 12, // the village of Hamlin, where each run puts a few lit houses, and how many buildings make a square built-up. Which houses are lit is made up: nobody's real home is marked
+    signs: /^(Lake Road|Lake Road (East|West) Fork|Lake Ontario State Parkway|Roosevelt Highway|Redman Road|Camp Road|Brick Schoolhouse Road|Walker-Lake Ontario Road|North Hamlin Road|Moscow Road|Church Road|Hamlin Center Road|Creek Road|Hamlin Beach Boulevard.*)$/,
     landmarks: LANDMARKS_ONTARIO,
   },
 };
@@ -127,7 +130,7 @@ for (const w of map.ways) {
   for (let k = 1; k < q.length; k++) if (q[k] >= 0 && q[k - 1] >= 0) { const key = Math.min(q[k], q[k - 1]) + "," + Math.max(q[k], q[k - 1]); if (nb(q[k]).includes(q[k - 1]) && !(RANK[links.get(key)] >= RANK[kind])) links.set(key, kind); }
 }
 const tracks = [...links].map(([k, v]) => [...k.split(",").map(Number), v]).filter(([a, b]) => !open_.has(a) && !open_.has(b));
-const roads = [{ id: "road", name: P.road, cells: [...new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)))].map((i) => [Math.floor(i / N), i % N]) }];
+const roads = P.village ? [] : [{ id: "road", name: P.road, cells: [...new Set(tracks.filter((x) => x[2] === "p").flatMap((x) => x.slice(0, 2)))].map((i) => [Math.floor(i / N), i % N]) }];
 
 // Ground cover, from the USGS National Land Cover Database: F thick forest, f open forest, h bare hardwoods, m meadow,
 // c brush or old clearcut, w swamp or bog, l lakeshore, r bare rock and scree. Satellites can't tell thick forest from open, so that part is made up.
@@ -142,16 +145,20 @@ for (let i = 0; i < N * N; i++) {
   const steep = Math.max(...nb(i).map((j) => Math.abs(E[j] - E[i])));
   const n = smooth(c / 3.2 + 7, r / 3.2 + 3);
   const k = map.cover[i], part = (...x) => x.reduce((m, y) => m + (k[y] || 0), 0) / 64;
-  if (P.lake) { cover.push(open_.has(i) ? "o" : byLake(i) ? "b" : part(90, 95) > 0.35 ? "w" : part(41, 42, 43) > 0.35 ? "h" : part(52) > 0.35 ? "c" : "m"); continue; }
+  if (P.lake) { cover.push(open_.has(i) ? "o" : byLake(i) ? "b" : map.buildings[i] >= P.built ? "v" : part(90, 95) > 0.35 ? "w" : part(41, 42, 43) > 0.35 ? "h" : part(52) > 0.35 ? "c" : "m"); continue; }
   cover.push(part(11) > 0.4 ? "l" : (E[i] > P.rock && steep > 110) || steep > 210 || part(31) > 0.4 ? "r" : part(90, 95) > 0.35 ? "w" : part(71, 81, 82) > 0.4 ? "m" : part(52) > 0.35 ? "c" : E[i] > P.alpine ? "f"
     : part(41) > 0.5 ? "h" : part(43) + part(41) > 0.45 ? "f" : n > 0.66 ? "f" : "F");
 }
 // Names for the map: other areas get theirs from fetch-names.mjs, but here the lake and creeks come from the same download as the land
 const labels = P.lake ? [["lake", "Lake Ontario", [...open_].sort((a, b) => a - b)], ...["Sandy Creek", "Yanty Creek", "Cowsucker Creek", "Brush Creek"].map((n) => ["creek", n, [...new Set(map.ways.filter((w) => /river|stream/.test(w.kind) && w.name === n).flatMap((w) => squares(w.pts)).filter((i) => i >= 0 && stream[i]))].sort((a, b) => a - b)]).filter((x) => x[2].length > 2)] : null;
+// Where houses really stand beside a road. Lit ones go in the village; the ones outside it are dark
+const onRoad = new Set(tracks.filter((x) => x[2] === "l").flatMap((x) => x.slice(0, 2))), houses = P.village && [...onRoad].filter((i) => map.buildings[i] > 0 && !"ob".includes(cover[i])).sort((a, b) => a - b), inVillage = (i) => P.village(Math.floor(i / N), i % N);
+const homeSites = houses && houses.filter((i) => inVillage(i) && map.buildings[i] > 4), darkSites = houses && houses.filter((i) => !inVillage(i) && Math.floor(i / N) > 21);
+if (P.signs) { const by = {}; for (const w of map.ways) if (P.signs.test(w.name)) for (const i of squares(w.pts)) if (onRoad.has(i)) (by[w.name] ??= new Set()).add(i); for (const [name, set] of Object.entries(by)) if (set.size > 3) labels.push(["road", name.replace("Walker-Lake Ontario", "Walker\u2013Lake Ontario"), [...set].sort((a, b) => a - b)]); }
 const rows = (a, w) => Array.from({ length: N }, (_, r) => a.slice(r * N, r * N + N).map((x) => String(x).padStart(w)).join(w > 1 ? "," : ""));
 const out = `// Survival!: the ${P.label} location. Made by tools/build-location.mjs; edit that, not this.
 // Real elevations (Open-Meteo elevation service, Copernicus DEM); streams follow the real slopes.
-// Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.
+// Trails, roads, lakes and creeks: © OpenStreetMap contributors (ODbL). Land cover: USGS National Land Cover Database 2021.${P.village ? " Buildings per square: USA Structures (FEMA and Oak Ridge National Laboratory)." : ""}
 // Real names are in names-v1.0.js. Some landmarks are invented, so this is no use as a real map. ${N} x ${N} squares of 250 m, row 0 in the north.
 const ${P.variable} = ${JSON.stringify({ ...P.head, lat: t.lat0, lon: t.lon0, n: N, cell: t.cell, baseElev: P.baseElev, canopySnowM: 0.45 }).slice(0, -1)},
 "elev":[
@@ -160,7 +167,7 @@ ${rows(E, 4).join(",\n")}
 "cover":${JSON.stringify(rows(cover, 1), null, 0).replace(/","/g, '",\n"')},
 "stream":${JSON.stringify(rows(stream, 1), null, 0).replace(/","/g, '",\n"')},
 "down":${JSON.stringify(down)},
-"roads":${JSON.stringify(roads)},
+"roads":${JSON.stringify(roads)},${homeSites ? `\n"homeSites":${JSON.stringify(homeSites)},\n"darkSites":${JSON.stringify(darkSites)},\n"buildings":${JSON.stringify(map.buildings.map((n) => Math.min(35, n).toString(36)).join("").match(new RegExp(`.{${N}}`, "g")))},` : ""}
 "tracks":${JSON.stringify(tracks).replace(/\],\[/g, "],[")},
 "landmarks":${JSON.stringify(landmarks, null, 1)}${labels ? `,\n"labels":${JSON.stringify(labels)}` : ""}
 };

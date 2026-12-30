@@ -23,9 +23,15 @@ const LOCATIONS = {
     startSnow: { 11: 0.1, 12: 0.2, 1: 0.25, 2: 0.3, 3: 0.15 }, // tuning
     storm: true, // always one of the saved blizzards, starting while it's blowing
     blows: true, // wind-driven snow cuts the view
-    boat: { shore: "south", harbor: "harbor", cols: [5, 14] }, // cols: which stretch of water runs start on, off the park
-    cover_names: { m: "an open farm field", w: "a frozen marsh, all cattails and humps", c: "brushy old field", h: "bare hardwoods" },
-    track_names: { t: "a park path, just a dent in the snow", l: "a road buried under drifts" }, road_text: "The ground turns flat and hard underfoot: a plowed town road. Headlights are crawling toward you through the snow.",
+    boat: { shore: "south", harbor: "harbor", cols: [11, 20] }, // cols: which stretch of water runs start on, off the park
+    cover_names: { m: "an open farm field", w: "a frozen marsh, all cattails and humps", c: "brushy old field", h: "bare hardwoods", v: "a street of dark houses, all locked" },
+    track_names: { t: "a park path, just a dent in the snow", l: "a road buried under drifts" },
+    station: "station", // the landmark that is the way out
+    home_names: ["a white house with a lamp in the window", "a brick house with smoke at the chimney", "a low ranch house with its porch light on", "a house with a generator running", "a gray house with lights on upstairs", "a small blue house with a lit kitchen", "a yellow house with candles in the window"], // made up, as is which houses are lit
+    dark_names: [
+      { names: ["a white farmhouse, dark", "a brick farmhouse, dark", "a gray farmhouse, dark", "a yellow farmhouse, dark", "a blue ranch house, dark", "a green ranch house, dark", "a brown ranch house, dark", "a tall old farmhouse, dark", "a cobblestone farmhouse, dark", "a peeling farmhouse, dark", "a farmhouse with green shutters, dark", "a small house by the road, dark"], note: "Locked, with nobody home. The porch is out of the wind.", shelter: { wind: 0.6, rain: 0.75, ground: 0.5, sun: 0.7 } },
+      { names: ["a red barn", "a gray barn", "a long metal barn", "a white dairy barn", "an old hay barn", "a barn with a tin roof", "a pole barn", "a barn with one door gone", "a stone-footed barn", "a horse barn, empty"], note: "The side door isn't locked. It's dry inside, with old hay on the floor. Nobody is here.", shelter: { wind: 0.85, rain: 0.95, ground: 0.75, sun: 0.9 }, drywood: true },
+    ],
     odds: [
       { names: ["a boarded-up summer cottage", "a shuttered lake cottage"], seen: 250, note: "Closed up for the winter. The porch is deep and out of the wind.", shelter: { wind: 0.6, rain: 0.7, ground: 0.45, sun: 0.7 }, on: "mhb" },
       { names: ["a leaning tool shed", "an old fruit stand", "a tumbledown barn"], seen: 300, note: "Part of the roof still stands. No supplies.", shelter: { wind: 0.55, rain: 0.6, ground: 0.4, sun: 0.6 }, on: "mc" },
@@ -57,9 +63,9 @@ const AREAS = {
   },
   ontario: {
     name: "Lake Ontario Shoreline", places: ["ontario"], intro: "Off Hamlin Beach State Park, New York. You're in an open rowboat, in a blizzard.",
-    terrain: "Open water, then an icy, stony beach. Behind it are a closed state park, marshes and flat farm fields. Sandy Creek, a few miles east of the park, is the nearest sheltered water.",
+    terrain: "Open water, then an icy, stony beach. Behind it are a closed state park, marshes and flat farm fields. Sandy Creek, a few miles east of the park, is the nearest sheltered water. The village of Hamlin is about 4 miles inland. Every road is buried, and the farms along the way are dark and empty.",
     weather: "A real blizzard from the last few years. Snow and wind hide the shore, and the lake is barely above freezing. The storm eases in time, but the cold stays.",
-    risks: ["Cold water: a swamped boat puts you in it, and you have minutes, not hours.", "Wind that pushes you off course, or out into the lake.", "Waves breaking over the side, and surf at the beach.", "Whiteout: on land or water, you may not see 100 yards."],
+    risks: ["Cold water: a swamped boat puts you in it, and you have minutes, not hours.", "Wind that pushes you off course, or out into the lake.", "Waves breaking over the side.", "Ice and heavy slush along the shore: no boat can land, so you'll have to wade the last stretch.", "Whiteout: on land or water, you may not see 100 yards.", "No plows and no search parties: to be rescued, you have to walk to the village of Hamlin. You will probably have to camp on the way."],
   },
 };
 for (const [area, a] of Object.entries(AREAS)) for (const id of a.places) LOCATIONS[id].area = area;

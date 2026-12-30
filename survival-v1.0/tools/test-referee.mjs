@@ -15,6 +15,7 @@ const L0 = Engine.loc({ loc: "rainier" }), on = (k) => new Set(L0.tracks.filter(
 const woods = spot((i) => L0.cover[Math.floor(i / 40)][i % 40] === "F" && +L0.stream[Math.floor(i / 40)][i % 40] && !L0.tracks.some((t) => t[0] === i || t[1] === i) && !L0.landmarks.some((l) => l.r * 40 + l.c === i)), roadside = spot((i) => logging.has(i) && L0.tracks.filter((t) => t[0] === i || t[1] === i).length === 2 && !on("p").has(i));
 const scene = (items = [], place = woods) => { const { r, c } = place;  const S = Engine.create({ seed: 5, weather: WEATHER_SAVED[2], startCell: { r, c }, startMin: 13 * 60, player: { name: "", experience: "an occasional hiker" }, origin: { who: "tonight", activity: "hike", activityName: "a day hike", clo: 2, shell: 0.55, water: 0.6, snow: 0.45, items: [["water_bottle", 1], ["granola_bar", 2], ["swiss_knife", 1], ["compass", 1], ...items] } }); S.chat = []; if (place === roadside) S.tracks[r * 40 + c] = [0, 0]; return S; };
 const rowboat = (plan) => { const S = Story.newRun({ seed: 3, weather: LOCATIONS.ontario.saved[0], locId: "ontario", difficulty: "normal" }); S.chat = []; S.plan = plan; S.boat.water = 0.2; return S; };
+const atIce = () => { const S = rowboat("shore"); for (let i = 0; i < 30 && !S.boat.ice; i++) Engine.run(S, [{ effect: S.boat.water > 0.4 || S.boat.over ? "bail" : "row", direction: "to_shore", minutes: 30 }]); return S; };
 const lighter = [["lighter", 1]], first = (r) => r.actions[0] || {}, eff = (r) => r.actions.map((a) => a.effect), has = (r, ...e) => e.some((x) => eff(r).includes(x));
 const asks = (job) => (r) => r.status === "clarify" && r.clarify_job === job, acts = (...e) => (r) => r.status === "act" && has(r, ...e), quality = (lo, hi, e) => (r) => r.status === "act" && r.actions.some((a) => (!e || a.effect === e) && a.quality >= lo && a.quality <= hi);
 const steps = (e, ...ids) => (r) => ids.every((id) => r.actions.some((a) => a.effect === e && a.done_steps.includes(id)));
@@ -47,6 +48,9 @@ const CASES = [
   ["bare row on", "keep rowing", (r) => r.status === "talk" && r.plan === "row", [], "", [], "boatplan"], ["bare landing", "go ashore", (r) => r.status === "talk" && r.plan === "shore", [], "", [], "boatplan"],
   ["rows for the beach", "row hard for the nearest beach", (r) => acts("row")(r) && first(r).direction === "to_shore" && first(r).pace === "fast", [], "", [], "boat"], ["rows for the creek", "row for the mouth of Sandy Creek for an hour", (r) => acts("row")(r) && first(r).direction === "to_landmark" && first(r).target === "harbor", [], "", [], "boat"],
   ["bails", "scoop the water out with the bucket", acts("bail"), [], "", [], "boat"], ["bails, then rows", "bail for ten minutes then row south", (r) => { const e = eff(r); return e[0] === "bail" && e[1] === "row" && r.actions[1].direction === "south"; }, [], "", [], "boat"],
+  ["just steps in", "climb out and wade to the beach", (r) => acts("row")(r) && first(r).direction === "to_shore" && first(r).in_water === "wading" && first(r).quality <= 2, [], "", [], "ice"], ["keeps dry", "take off my boots, socks and pants, hold them over my head and wade to shore", (r) => acts("row")(r) && r.actions.some((a) => a.in_water === "wading" && a.quality >= 3), [], "", [], "ice"],
+  ["rows at the ice", "row harder for the beach", (r) => acts("row")(r) && first(r).in_water === "none", [], "", [], "ice"],
+  ["looks for a house", "walk along the buried road looking for a farmhouse with its lights on", acts("move", "scout"), [], "", [], "road"],
   // Can't be done
   ["phone", "call 911", (r) => r.status === "impossible"], ["missing gear", "I fire my flare gun", (r) => r.status === "impossible"], ["magic", "I teleport home", (r) => r.status === "impossible"],
   // Claims about the world aren't facts
@@ -72,6 +76,7 @@ if (wanted) { if (!AI.MODELS[wanted]) { console.error("Unknown model. Choose fro
 if (dry) {
   const a = Senses.perceive(scene([], woods)).place, b = Senses.perceive(scene([], roadside)).place; if (!a.creek.includes("right here") || a.trail_or_road_here || !b.trail_or_road_here) throw new Error("The test scenes aren't what the cases expect"); console.log("On the road the referee sees: " + b.trail_or_road_here);
   const lake = Senses.perceive(rowboat(null)); if (lake.boat?.where !== "out on the open lake") throw new Error("The lake scene has no rowboat");
+  if (!/slush/.test(Senses.perceive(atIce()).boat.where)) throw new Error("The ice scene isn't at the ice");
   for (const [name, text, check, items] of CASES) { if (!text || typeof check !== "function" || !Senses.perceive(scene(items))) throw new Error(name); }
   console.log(`${CASES.length} cases ready for ${AI.model()}. Instructions are ${AI.REFEREE.length} characters. Nothing was sent.`);
   process.exit(0);
@@ -81,7 +86,7 @@ AI.setKey(process.env.ANTHROPIC_API_KEY, false);
 const seen = {}; let bad = 0, broken = 0;
 async function one([name, text, check, items, tag, talk = [], where]) {
   try {
-    const S = where === "boat" ? rowboat("row") : where === "boatplan" ? rowboat(null) : Object.assign(scene(items, where === "road" ? roadside : woods), where === "plan" ? { plan: null } : {}), r = await AI.referee(S, text, talk.map(([who, t]) => ({ who, text: t }))), pass = !!check(r);
+    const S = where === "boat" ? rowboat("row") : where === "ice" ? atIce() : where === "boatplan" ? rowboat(null) : Object.assign(scene(items, where === "road" ? roadside : woods), where === "plan" ? { plan: null } : {}), r = await AI.referee(S, text, talk.map(([who, t]) => ({ who, text: t }))), pass = !!check(r);
     if (tag) seen[tag] = Math.max(...r.actions.map((a) => a.quality), 0);
     if (!pass) bad++;
     console.log((pass ? "ok    " : "FAIL  ") + name + (pass ? "" : "  " + JSON.stringify({ status: r.status, job: r.clarify_job, reply: r.reply, actions: r.actions.map((a) => [a.effect, a.minutes, a.quality, a.direction, a.done_steps.join("+")]), threats: r.threats_mentioned })));
