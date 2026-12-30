@@ -185,8 +185,8 @@ const Story = (() => {
 const Bots = (() => {
   const Q = { shelter: ["site", "frame", "cover", "ground"], fire: ["ignition", "tinder", "kindling", "fuel_ready"], signal: ["open_place", "contrast", "big"] };
   // On the water: bail when it gets deep, and pull for the beach or for the creek
-  function aboard(S, harbor) {
-    const B = S.boat, id = Engine.loc(S).boat.harbor;
+  function aboard(S, harbor, q) {
+    const B = S.boat, id = Engine.loc(S).boat.harbor; if (B.ice && !B.over) return { effect: "row", direction: "to_shore", in_water: "wading", quality: q, minutes: 10 };
     if (B.over) return Engine.nearestLand(S).d < 300 ? { effect: "row", direction: "to_shore", minutes: 20 } : { effect: "bail", minutes: 10 };
     if (B.water > 0.4) return { effect: "bail", minutes: 15 };
     if (S.body.fatigue > 88) return { effect: "rest", minutes: 10 };
@@ -214,7 +214,7 @@ const Bots = (() => {
     return null;
   }
   function stay(S, q) {
-    if (S.boat?.afloat) return aboard(S, false);
+    if (S.boat?.afloat) return aboard(S, false, q);
     const e = Engine.env(S), b = basics(S, q); if (b) return b;
     if (Engine.minutesToDark(S) > 160 && !(Engine.site(S)?.signal > 0) && S.min < S.startMin + 60) return { effect: "signal", minutes: 40, mets: 4, quality: q, done_steps: Q.signal };
     const c = camp(S, q); if (c) return c;
@@ -225,11 +225,18 @@ const Bots = (() => {
   function goer(S, q) {
     if (S.boat?.afloat) {
       const e = Engine.env(S), h = S.found[Engine.loc(S).boat.harbor], ang = Math.atan2(h.x - S.believed.x, -(h.y - S.believed.y)); // only makes for the creek when it isn't straight into the wind
-      return aboard(S, Math.cos(ang - (e.dir * Math.PI) / 180) * e.wind < 6);
+      return aboard(S, Math.cos(ang - (e.dir * Math.PI) / 180) * e.wind < 6, q);
     }
     const e = Engine.env(S), b = basics(S, q); if (b) return b;
     if (e.phase === "night" || Engine.minutesToDark(S) < 75) return camp(S, q) || (S.body.sleepDebt > 1.5 ? { effect: "sleep", minutes: 180 } : { effect: "rest", minutes: 60, mets: 1.3 });
     if (S.body.fatigue > 72) return { effect: "rest", minutes: 60, mets: 1.3 };
+    // Where every road is buried: makes for the village, along a road whenever one goes about that way
+    if (Engine.loc(S).homeSites) {
+      const M = Engine.loc(S), h = M.roads.find((x) => Engine.seenHome(S, x.id)) || M.roads[0]; if (Engine.seenHome(S, h.id)) return { effect: "move", direction: "to_landmark", target: h.id, minutes: 60 };
+      const at = Engine.cellAt(S), f = S.found[h.id], deg = (dx, dy) => (Math.atan2(dx, -dy) * 180) / Math.PI, aim = deg(f.x - S.believed.x, f.y - S.believed.y), off = (a) => Math.abs(((a - aim + 900) % 360) - 180), stuck = S.min - (S.botLast ?? -99) < 15; S.botLast = S.min;
+      const way = !stuck && Engine.trackAt(S) && Engine.trackWays(S).filter((x) => x.kind !== "t").map((x) => ({ d: off(deg((x.end % M.n) - at.c, Math.floor(x.end / M.n) - at.r)), to: Senses.dirName((x.end % M.n) - at.c, Math.floor(x.end / M.n) - at.r) })).sort((a, b) => a.d - b.d)[0];
+      return way && way.d < 62 ? { effect: "move", direction: "trail", target: way.to, minutes: 40 } : { effect: "move", direction: "to_landmark", target: h.id, minutes: 40 };
+    }
     // Heads the way the map hint points, taking a trail or road when one goes about that way
     const go = S.origin.go || "downstream", deg = Rules.COMPASS[go], c = Engine.cellAt(S), n = Engine.loc(S).n;
     if (deg === undefined) return { effect: "move", direction: go, minutes: 60 };
@@ -240,11 +247,23 @@ const Bots = (() => {
     if (fits && !slow) { return { effect: "move", direction: "trail", target: go, minutes: 60 }; }
     return { effect: "move", direction: go, minutes: 60, pace: "normal" };
   }
+  // Lands at the nearest beach, shelters until it can see where it's going, then walks out by day
+  function later(S, q) {
+    if (S.boat?.afloat) return aboard(S, false, q);
+    const e = Engine.env(S), rough = e.phase === "night" || Engine.minutesToDark(S) < 75 || e.vis < 300 || Engine.scores(S).core < 85;
+    if (rough) { // a barn or a porch they've noticed beats the open
+      const here = Engine.landmarkAt(S)?.shelter?.wind || 0, near = Engine.loc(S).landmarks.filter((l) => l.shelter?.wind > here + 0.1 && S.found[l.id]).map((l) => ({ l, d: Engine.dist(S.believed, S.found[l.id]) })).filter((x) => x.d < 900 && x.d > 60).sort((a, b) => a.d - b.d)[0];
+      if (near && !(S.botTried ??= {})[near.l.id]) { S.botTried[near.l.id] = 1; return { effect: "move", direction: "to_landmark", target: near.l.id, minutes: 40 }; }
+    }
+    if (S.botGone && rough && Engine.scores(S).core < 85) return stay(S, q);
+    if (S.botGone || (e.phase === "day" && e.vis > 700 && Engine.minutesToDark(S) > 150 && Engine.scores(S).core > 85) || Engine.loc(S).roads.some((h) => Engine.seenHome(S, h.id))) { S.botGone = true; return goer(S, q); }
+    return stay(S, q);
+  }
   function play(S, brain, q) { for (let i = 0; i < 400 && S.status === "play"; i++) if (S.out) Engine.revive(S); else Engine.run(S, [brain(S, q)]); return S; }
   function copy(S, rng) { const { w, ...rest } = S; return Object.assign(structuredClone(rest), { w, rng }); }
   function fair(S) {
     const wins = (b) => { for (let i = 0; i < 4; i++) { const r = play(copy(S, i * 991 + 7), b, 3); if (r.status === "rescued" || r.status === "reached") return true; } return false; };
-    return wins(stay) || wins(goer);
+    return wins(stay) || wins(goer) || (!!Engine.loc(S).homeSites && wins(later));
   }
-  return { stay, goer, play, copy, fair };
+  return { stay, goer, later, play, copy, fair };
 })();

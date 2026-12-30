@@ -43,6 +43,12 @@ const Engine = (() => {
   const siteKey = (S) => { const c = cellAt(S); return c.r + "," + c.c; };
   const site = (S) => S.sites[siteKey(S)];
   const makeSite = (S) => (S.sites[siteKey(S)] ??= { x: S.believed.x, y: S.believed.y, shelter: { wind: 0, rain: 0, ground: 0, sun: 0 }, fire: 0, fuel: 0, wood: 0, signal: 0 });
+  // A road's real name, where the map has it: the one these squares share
+  const roadName = (S, ...i) => (loc(S).labels || []).find((l) => l[0] === "road" && i.every((x) => l[2].includes(x)))?.[1] || "";
+  const seenHome = (S, id) => isHome(S, id) && !!S.found[id] && !S.found[id].told; // told: they know where it is, but haven't seen it
+  const isHome = (S, id) => !!loc(S).homeSites && loc(S).roads.some((h) => h.id === id);
+  const arrived = (S, road) => (loc(S).homeSites ? `You come to ${road.name}. You pound on the door until it opens, and hands pull you in out of the snow.` : `The trees open, and there it is: ${road.name}. Headlights are coming.`);
+  const over = (S) => (loc(S).homeSites ? "Three days have passed, and you never reached the village." : "Three days have passed. The search has been called off.");
   // Trails and roads: which squares join, worked out once per area
   const nets = new Map();
   function net(S) { const L = loc(S); if (!nets.has(L.key || L.id)) { if (nets.size > 12) nets.clear(); const m = new Map(); for (const [a, b, k] of L.tracks || []) for (const [x, y] of [[a, b], [b, a]]) { if (!m.has(x)) m.set(x, []); m.get(x).push({ to: y, kind: k }); } nets.set(L.key || L.id, m); } return nets.get(L.key || L.id); }
@@ -59,7 +65,7 @@ const Engine = (() => {
     if (rnd(S) > clamp(T.find * boost * (0.2 + 0.8 * seen) / (1 + e.ground * T.bury), 0, 1)) return;
     const near = neighbors(S, c.r, c.c).some((n) => S.tracks?.[n.i]);
     (S.tracks ??= {})[c.i] = [Math.round(S.believed.x - S.pos.x), Math.round(S.believed.y - S.pos.y)];
-    if (!near) out?.push({ type: "track", stop: true, text: `You come onto ${trackName(S, kind, e.ground > 0.08)}.` });
+    if (!near) out?.push({ type: "track", stop: true, text: `You come onto ${trackName(S, kind, e.ground > 0.08)}.${roadName(S, c.i) ? ` The top of a sign reads ${roadName(S, c.i)}.` : ""}` });
   }
 
   const trackName = (S, k, snowy) => (snowy && loc(S).track_names?.[k]) || R.TRACK[k][snowy ? "snowy" : "name"];
@@ -90,9 +96,13 @@ const Engine = (() => {
     return (ang + 360) % 360;
   }
   const TIPPED = "A wave breaks over the side and the boat rolls. You're in the lake, holding on to the swamped hull.";
+  const byHarbor = (S) => { const l = loc(S).landmarks.find((x) => x.id === loc(S).boat.harbor); return !!l && dist(S.pos, center(S, l.r, l.c)) < 800; }; // close enough that they've arrived
   // One slice of time on the water: the wind pushes, the oars pull, and waves come over the side
   function sail(S, mins, a, e, out) {
-    const B = S.boat, h = mins / 60, L = loc(S), W = L.n * L.cell - 1, U = e.wind * R.COVER.o.wind, H = waves(S, e), to = (e.dir + 180) * DEG, d = U * 3600 * R.BOAT.drift * h * (B.over ? 0.7 : 1);
+    if (S.boat.ice && a.wade) return land(S, S.boat.ice, waves(S, e), out, a.wade);
+    if (S.boat.ice && a.row !== undefined) S.boat.ice = null; // backing out of the slush
+    const held = !!S.boat.ice; // the slush grips the boat, and flattens the waves around it
+    const B = S.boat, h = mins / 60, L = loc(S), W = L.n * L.cell - 1, U = e.wind * R.COVER.o.wind, H = waves(S, e) * (held ? 0.4 : 1), to = (e.dir + 180) * DEG, d = held ? 0 : U * 3600 * R.BOAT.drift * h * (B.over ? 0.7 : 1);
     let dx = Math.sin(to) * d, dy = -Math.cos(to) * d, rx = 0, ry = 0;
     if (a.row !== undefined) {
       const x = a.row * DEG, head = U * Math.cos(x - e.dir * DEG), v = (B.over ? R.BOAT.kick : R.BOAT.speed * ({ slow: 0.75, fast: 1.2 }[a.pace] || 1) * (1 - 0.5 * B.water)) * (1 - S.body.fatigue * 0.0045) * mobility(S) * clamp(1 - R.BOAT.head * head, 0.25, 1.15);
@@ -110,21 +120,28 @@ const Engine = (() => {
       if (B.water >= 1 || rnd(S) < (Math.max(0, H - 0.9) * 0.014 + Math.max(0, B.water - 0.6) * 0.12) * beam * k) { B.over = true; B.water = 1; S.wet = 1; if (!shore) out?.push({ type: "swamped", stop: true, text: TIPPED }); }
       else if (!shore) for (const [m, t] of [[0.65, "The boat is more than half full of water. It wallows, and every wave adds more."], [0.35, "Water is slopping over your boots. The boat is getting heavy."]]) if (was < m && B.water >= m) { out?.push({ type: "boat", stop: true, text: t }); break; }
     }
-    if (shore) return land(S, shore, H, out);
+    if (shore && B.over) return land(S, shore, H, out);
+    if (shore) { // the lake edge is frozen: a boat can't get through to the beach
+      B.ice = { x: shore.x, y: shore.y }; if (!S.sim) { B.sighted = true; B.seenAt = S.min; }
+      out?.push({ type: "ice", stop: true, text: "Heavy slush closes around the boat and stops it. Past the bow is a broken shelf of shore ice, then the beach, about 20 yards away. The oars can't push you any closer. To get ashore, you'll have to step into the water." }); return;
+    }
     const near = S.sim ? null : nearestLand(S), see = near && near.d <= canSee(e);
     if (see && !(S.min - (B.seenAt ?? -999) < 60)) out?.push({ type: "shore", stop: true, text: `Through the snow, a dark line shows${oriented(S, e) ? ` to the ${Object.keys(R.COMPASS)[Math.round(((Math.atan2(near.x - S.pos.x, -(near.y - S.pos.y)) / DEG + 360) % 360) / 45) % 8]}` : ""}: the shore.` });
     if (!S.sim) { B.sighted = see; if (see) B.seenAt = S.min; }
   }
-  function land(S, p, H, out) {
+  // how: "careful" if they kept their boots, socks and pants out of it, "plain" if they just stepped in, "swim" if they went right under
+  function land(S, p, H, out, how = "plain") {
     const B = S.boat, L = loc(S), over = B.over; S.pos = p; const c = cellAt(S), surf = H * (c.stream ? 0.3 : 1); // a creek mouth is out of the waves
-    Object.assign(B, { afloat: false, over: false, water: 0, r: c.r, c: c.c, sighted: false });
+    Object.assign(B, { ice: null, afloat: false, over: false, water: 0, r: c.r, c: c.c, sighted: false });
     if (!S.sim) { S.fullPath.push([Math.round(p.x), Math.round(p.y)]); S.path.push([Math.round(p.x), Math.round(p.y)]); S.landed ??= S.min; }
-    let t = "The bow grinds onto stones. You climb out over a crust of ice and drag the boat up the beach. You're ashore.";
-    if (over) t = "Your feet hit stones. You crawl up through the ice at the water's edge and out of the lake. You're ashore, soaked through.";
-    else if (rnd(S) < clamp(surf * 0.75 - 0.1, 0, 0.9)) { S.wet = Math.max(S.wet, 0.85); t = "A breaking wave slews the boat sideways in the shallows and fills it. You wade out through the slush, soaked to the chest. You're ashore."; if (rnd(S) < 0.15 * surf) hurt(S, "fall", 0.1 + rnd(S) ** 2 * 0.4, out, "The next wave drives the boat into your legs, and you go down on the icy stones."); }
-    else S.wet = clamp(S.wet + 0.12, 0, 1);
+    const deep = c.stream ? "knees" : "thighs"; let t = `You step over the side into slush and lake water up to your ${deep}, so cold it burns. You break through the shore ice step by step and stumble out onto the stones. You're ashore, with your boots full of water. The boat stays stuck in the slush.`;
+    if (over) t = "Your feet hit stones. You fight through the slush, haul yourself over the shelf of shore ice and crawl out of the lake. You're ashore, soaked through.";
+    else if (how === "swim") { S.wet = 1; t = "You go into the lake over your head. The cold knocks the breath out of you. You thrash through the slush, claw over the shore ice and crawl onto the stones, soaked through. You're ashore. The boat stays stuck in the slush."; }
+    else if (rnd(S) < clamp(surf * 0.6 - 0.08, 0, 0.75)) { S.wet = Math.max(S.wet, 0.85); t = "You step over the side into the slush, and a wave heaves the ice against you and knocks you down. You get up soaked to the chest and break your way to the stones. You're ashore. The boat stays stuck in the slush."; if (rnd(S) < 0.15 * surf) hurt(S, "fall", 0.1 + rnd(S) ** 2 * 0.4, out, "The next wave drives a slab of ice into your legs, and you go down on the stones."); }
+    else if (how === "careful") { S.wet = clamp(S.wet + 0.1, 0, 1); t = `You keep what clothing you can dry, then lower yourself into slush and lake water up to your ${deep}. The cold burns, then goes numb. You break through the shore ice step by step and stumble out onto the stones. You're ashore, with your dry things still dry. The boat stays stuck in the slush.`; }
+    else S.wet = Math.max(clamp(S.wet + 0.2, 0, 1), c.stream ? 0.4 : 0.5);
     out?.push({ type: "landfall", stop: true, text: t });
-    const road = roadAt(S, c); if (road && !S.sim) { S.status = "reached"; out?.push({ type: "end", stop: true, text: loc(S).road_text }); }
+    const road = roadAt(S, c); if (road && !S.sim) { S.status = "reached"; out?.push({ type: "end", stop: true, text: arrived(S, road) }); }
   }
 
   // What protects the player here: something built, or a natural roof
@@ -338,6 +355,7 @@ const Engine = (() => {
 
   // ---- Being looked for
   function planSearch(S) {
+    if (loc(S).homeSites) return { alarm: null, passes: [], next: 0, window: null, last: { ...S.pos } }; // nobody can get out to look: every road is buried
     const p = [], who = S.origin.who, s = S.startMin;
     const alarm = { partner: s + 150 + rnd(S) * 120, tonight: s + 420 + rnd(S) * 240, two_days: s + 1980 + rnd(S) * 420, nobody: rnd(S) < 0.3 ? s + 2600 + rnd(S) * 700 : Infinity }[who];
     for (let d = 0; d <= 4; d++) {
@@ -374,11 +392,12 @@ const Engine = (() => {
   function found(S, out, text) { S.status = "rescued"; out.push({ type: "end", stop: true, text }); }
 
   // ---- What the player has seen, and where they think they are
-  function lookAround(S, e, out, boost = 1) {
-    const L = loc(S), me = cellAt(S), rise = me.elev - neighbors(S, me.r, me.c).reduce((m, n) => m + n.elev, 0) / 8;
+  // What shows on the map from one spot: at is where they are, felt is where they think they are
+  function reveal(S, e, boost, at, felt) {
+    const L = loc(S), me = cellAt(S, at), rise = me.elev - neighbors(S, me.r, me.c).reduce((m, n) => m + n.elev, 0) / 8;
     let far = Math.min(e.vis, 6000) * e.light * e.cv.see * boost * clamp(0.5 + rise / 60, 0.25, 1.6);
     far = clamp(far, 120, 6000);
-    const reach = Math.ceil(far / L.cell), off = { r: Math.round((S.believed.y - S.pos.y) / L.cell), c: Math.round((S.believed.x - S.pos.x) / L.cell) };
+    const reach = Math.ceil(far / L.cell), off = { r: Math.round((felt.y - at.y) / L.cell), c: Math.round((felt.x - at.x) / L.cell) };
     for (let dr = -reach; dr <= reach; dr++) for (let dc = -reach; dc <= reach; dc++) {
       const r = me.r + dr, c = me.c + dc, d = Math.hypot(dr, dc) * L.cell;
       if (r < 0 || c < 0 || r >= L.n || c >= L.n || d > far) continue;
@@ -394,10 +413,21 @@ const Engine = (() => {
       const br = r + off.r, bc = c + off.c;
       if (br >= 0 && bc >= 0 && br < L.n && bc < L.n) S.seen[br + "," + bc] = r * L.n + c;
     }
+  }
+  // Fills in the map along the way they came, not only where each step ended
+  function revealWay(S, e, way, felt) {
+    const L = loc(S), len = (w) => w.slice(1).reduce((m, p, i) => m + dist(w[i], p), 0), n = Math.ceil(Math.max(len(way), len(felt)) / 10);
+    const along = (w, f) => { let d = len(w) * f; for (let i = 1; i < w.length; i++) { const s = dist(w[i - 1], w[i]); if (d <= s && s > 0) return { x: w[i - 1].x + ((w[i].x - w[i - 1].x) * d) / s, y: w[i - 1].y + ((w[i].y - w[i - 1].y) * d) / s }; d -= s; } return w.at(-1); };
+    const spots = Array.from({ length: n + 1 }, (_, i) => [along(way, n ? i / n : 1), along(felt, n ? i / n : 1)]);
+    spots.forEach(([p, b], i) => { if (i % 15 === 0) reveal(S, e, 1, p, b); });
+    for (const [p, b] of spots) { const c = cellAt(S, p), k = cellAt(S, b); S.seenTrue[c.r + "," + c.c] = 1; S.seen[k.r + "," + k.c] ??= c.r * L.n + c.c; } // so the line they drew never crosses blank map
+  }
+  function lookAround(S, e, out, boost = 1) {
+    const L = loc(S); reveal(S, e, boost, S.pos, S.believed);
     for (const l of L.landmarks) {
       const p = center(S, l.r, l.c), d = dist(S.pos, p);
-      if (d > Math.max(130, Math.min(l.seen * (l.falls ? 1 : clamp(e.light * 1.3, 0.2, 1)) * boost, l.falls ? 600 : e.vis))) continue;
-      if (!S.found[l.id]) {
+      if (d > Math.max(130, Math.min(l.seen * (l.falls || l.lit ? 1 : clamp(e.light * 1.3, 0.2, 1)) * boost, l.falls ? 600 : e.vis))) continue;
+      if (!S.found[l.id] || S.found[l.id].told) {
         S.found[l.id] = { x: p.x + S.believed.x - S.pos.x, y: p.y + S.believed.y - S.pos.y };
         out?.push({ type: "landmark", stop: true, id: l.id, text: `You notice ${l.name}. ${l.note}` });
       } else if (d < 200 && S.err > 150) { // somewhere familiar: now they know where they are relative to it
@@ -447,9 +477,10 @@ const Engine = (() => {
       ang = toward({ x: p[0], y: p[1] }); follow = true;
       if (dist(S.pos, { x: p[0], y: p[1] }) < 60) { S.path.pop(); }
     } else if (D === "to_landmark" && S.found[a.target]) {
-      const f = S.found[a.target];
+      const f = S.found[a.target], home = isHome(S, a.target) && L.landmarks.find((l) => l.id === a.target), at = home && center(S, home.r, home.c);
+      if (home && seenHome(S, a.target) && dist(S.pos, at) < Math.max(400, Math.min(home.seen, e.vis))) { follow = true; ang = toward(at); } else { // a light to steer by, or only a memory of where it was
       if (dist(S.believed, f) < 60) return { blocked: "By your reckoning you should be there, but you may be off." , arrived: true };
-      ang = (Math.atan2(f.x - S.believed.x, -(f.y - S.believed.y)) / DEG + 360) % 360;
+      ang = (Math.atan2(f.x - S.believed.x, -(f.y - S.believed.y)) / DEG + 360) % 360; }
     } else ang = (S.heading + (rnd(S) - 0.5) * 80 + 360) % 360;
 
     const intended = ang, know = oriented(S, e), skill = clamp(a.navQ ?? 0, 0, 1);
@@ -518,7 +549,7 @@ const Engine = (() => {
     slip();
     const n = cellAt(S);
     if (n.i !== c.i && n.stream && !c.stream && !follow && rnd(S) < 0.12 * n.stream) { S.wet = clamp(S.wet + 0.18, 0, 1); out.push({ type: "wet", text: "Crossing the creek, you go in over your boots." }); }
-    if (road) { S.status = "reached"; out.push({ type: "end", stop: true, text: loc(S).road_text || `The trees open, and there it is: ${road.name}. Headlights are coming.` }); }
+    if (road) { S.status = "reached"; out.push({ type: "end", stop: true, text: arrived(S, road) }); }
     if (S.status === "play" && !on) noticeTrack(S, e, 1, out);
     return { speed };
   }
@@ -549,7 +580,7 @@ const Engine = (() => {
       label: String(a.label || effect).slice(0, 80), effect, tech: E.tech || null, steps, quality: q, items,
       missing: list(a.items).filter((i) => i && !S.items.some((x) => x.id === i && x.qty > 0)).slice(0, 3).map(String),
       until: R.UNTIL[a.until] && ["wait", "rest", "sleep", "move", "row", "dry_clothes"].includes(effect) ? a.until : "", untilClock: clockMins(a.until_clock),
-      water: ["wading", "in_it"].includes(a.in_water) ? a.in_water : "",
+      water: ["wading", "in_it"].includes(a.in_water) ? a.in_water : a.effect === "move" && S.boat?.ice ? "wading" : "", // walking off a boat stopped at the ice means wading
       size: R.FIRES[a.fire_size] ? a.fire_size : "",
       minutes: clamp(Math.round(num(a.minutes, 20)), E.min, E.max), mets: clamp(num(a.mets, 2), E.mets[0], E.mets[1]),
       materials: list(a.materials).filter((m) => R.MATERIALS.includes(m)), hazards: [...new Set(list(a.hazards).filter((h) => R.HAZARDS.includes(h)))].slice(0, 2),
@@ -634,10 +665,10 @@ const Engine = (() => {
     const rowed0 = { ...S.pos };
     const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
     if (a.effect === "row" && !afloat(S)) { // pushing off again
-      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = clamp(S.wet + 0.2, 0, 1); out.push({ type: "launch", text: "You shove the boat out through the slush and scramble in, wet to the knees." }); }
+      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = Math.max(clamp(S.wet + 0.15, 0, 1), 0.4); out.push({ type: "launch", text: "You wade back out through the slush, rock the boat loose and scramble in, soaked to the thighs." }); }
     }
     while (res.actual < need) {
-      const dt = Math.min(STEP, need - res.actual), mark = out.length;
+      const dt = Math.min(STEP, need - res.actual), mark = out.length, way = [{ ...S.pos }], felt = [{ ...S.believed }], n0 = [S.fullPath?.length || 0, S.trail.length];
       let e = env(S);
       if (a.effect === "move") {
         how.mets = clamp(5.3 * ({ slow: 0.8, normal: 1, fast: 1.3 }[a.pace]) + e.ground * 3 * (1 - best(S, "snow")), 3, 9);
@@ -645,10 +676,16 @@ const Engine = (() => {
         if (w.blocked && !res.actual && a.water && nearStream(S)) how.water = a.water;
         if (w.blocked) { res.status = w.arrived ? "done" : "blocked"; res.note = w.blocked; if (!res.actual) { tick(S, 5, how, out); res.actual = 5; } break; }
       }
+      how.wade = ""; if (a.effect === "row" && S.boat.ice && !S.boat.over) { // stuck at the ice: anything that heads for land means getting out and wading
+        const to = (Math.atan2(S.boat.ice.x - S.pos.x, -(S.boat.ice.y - S.pos.y)) / DEG + 360) % 360, D = mv.direction, turn = D in R.COMPASS ? Math.abs(((R.COMPASS[D] - to + 540) % 360) - 180) : 0;
+        if (a.water || (D in R.COMPASS ? turn < 80 : !(D === "to_landmark" && mv.target === loc(S).boat.harbor && !byHarbor(S)))) how.wade = a.water === "in_it" ? "swim" : a.quality >= 3 ? "careful" : "plain";
+        if (how.wade && !a.water && !S.sim) { how.wade = ""; tick(S, 5, how, out); res.actual += 5; res.status = "blocked"; res.note = "You pull hard, but the oars only churn slush and the bow knocks against ice. The boat won't go any closer. The beach is about 20 yards away, through the water."; break; } // stepping in is their choice to make
+      }
       if (a.effect === "row") { how.row = rowAngle(S, mv, e); how.pace = a.pace; how.mets = { slow: 4.5, normal: 6, fast: 8 }[a.pace]; }
       if (a.effect === "bail" && !S.boat.over) { how.row = undefined; S.boat.water = Math.max(0, S.boat.water - (has(S, "bailer") ? 0.35 : 0.15) * (dt / 10) * (1 - S.body.fatigue * 0.004)); }
       const out0 = afloat(S), over0 = S.boat?.over;
       how.water = a.water && !out0 && nearStream(S) ? a.water : ""; // only where there is water to be in
+      if (how.wade) { how.water = res.water = how.wade === "swim" ? "in_it" : "shore"; how.row = undefined; }
       if (how.water === "in_it") how.mets = Math.min(how.mets, 2.5); // the current does the work, so there's little heat from effort
       if (how.water && !res.water) { const T = waterTemp(e), icy = T < 6 ? "icy" : T < 11 ? "very cold" : "cold"; res.water = how.water; out.push({ type: "soak", text: how.water === "in_it" ? `You're in the water, and it's ${icy}. It takes your breath away and soaks you to the skin.` : `The water is ${icy}. It fills your boots and soaks your legs.` }); }
       const t = tick(S, dt, how, out);
@@ -658,6 +695,7 @@ const Engine = (() => {
       if (S.sim) { if (ended(S) || untilMet(S, a) || ashore || tipped) break; continue; }
       if (a.effect === "bail" && !S.boat.over && S.boat.water < 0.03) { res.status = "done"; if (S.status === "play") search(S, out); break; }
       e = env(S);
+      if (!S.sim && (a.effect === "move" || out0)) { const pts = (w, k) => (w || []).slice(k).map(([x, y]) => ({ x, y })); revealWay(S, e, [...way, ...pts(S.fullPath, n0[0]), { ...S.pos }], [...felt, ...pts(S.trail, n0[1]), { ...S.believed }]); }
       if (["move", "scout", "row"].includes(a.effect) || out0) lookAround(S, e, out, a.effect === "scout" ? 1.7 : 1);
       if (a.effect === "scout" && S.status === "play") noticeTrack(S, e, 1.5, out);
       if (S.status === "play") search(S, out);
@@ -745,7 +783,7 @@ const Engine = (() => {
     const hands = clamp(0.5 + s.mind / 200, 0.5, 1) * (S.body.core < 35.5 ? 0.7 : 1) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1);
     const lm = landmarkAt(S), wetOut = clamp((e.kind === "none" ? 0 : e.precip * (e.kind === "snow" ? 0.12 : 0.28)) * e.cv.rain * (1 - cv.rain), 0, 0.7);
     const say = (ok, note) => { res.ok = ok; res.note = note; };
-    if (["row", "bail"].includes(a.effect) && !S.sim) {
+    if (["row", "bail"].includes(a.effect) && res.status !== "blocked" && !S.sim) {
       const B = S.boat, full = B.water < 0.08 ? "nearly dry" : B.water < 0.35 ? "wet in the bottom, but riding well" : B.water < 0.65 ? "about a third full of water" : "more than half full of water";
       if (a.effect === "bail" && B.afloat && B.over) { const p = clamp(0.5 - 0.15 * waves(S, e), 0.12, 0.5) * hands; if (roll < p) { B.over = false; B.water = 0.7; return say(true, "You get the hull upright, heave yourself in over the end, and lie there in the water with it still afloat."); } return say(false, "You heave at the hull, but it rolls and won't come up."); }
       return say(a.effect === "bail" || !B.over, B.over ? "" : B.afloat ? `The boat is ${full}.` : "");
@@ -805,7 +843,7 @@ const Engine = (() => {
     if (S.out) return true;
     const cause = failing(S, S.sim ? 0 : R.FAINT.at);
     if (cause && S.sim) { S.status = "dead"; S.cause = cause; return true; }
-    if (S.min >= S.endMin) { S.status = "timeout"; out?.push({ type: "end", stop: true, text: "Three days have passed. The search has been called off." }); return true; }
+    if (S.min >= S.endMin) { S.status = "timeout"; out?.push({ type: "end", stop: true, text: over(S) }); return true; }
     if (cause) { passOut(S, cause, out); return true; }
     return false;
   }
@@ -837,7 +875,7 @@ const Engine = (() => {
   function revive(S) {
     const o = S.out, out = [], from = S.min, b = S.body; if (!o || S.status !== "play") return null;
     const hold = { core: b.core, water: b.water, blood: b.blood }, p = reviveOdds(S); let left = 10 + Math.round(rnd(S) * 25);
-    while (left > 0 && S.status === "play") { const dt = Math.min(STEP, left); tick(S, dt, { mets: 0.95, still: true, sleep: true, lying: true }, out); left -= dt; search(S, out); if (S.status === "play" && S.min >= S.endMin) { S.status = "timeout"; out.push({ type: "end", stop: true, text: "Three days have passed. The search has been called off." }); } }
+    while (left > 0 && S.status === "play") { const dt = Math.min(STEP, left); tick(S, dt, { mets: 0.95, still: true, sleep: true, lying: true }, out); left -= dt; search(S, out); if (S.status === "play" && S.min >= S.endMin) { S.status = "timeout"; out.push({ type: "end", stop: true, text: over(S) }); } }
     Object.assign(b, hold); o.used++;
     const f = S.faints[S.faints.length - 1], done = (result) => ({ from, to: S.min, minutes: S.min - from, result, events: out, results: [] });
     if (S.status !== "play") { delete S.out; return done(S.status); }
@@ -886,7 +924,9 @@ const Engine = (() => {
       act(F, clean(F, night && F.body.sleepDebt > 3 ? { effect: "sleep", minutes: 60 } : { effect: "rest", minutes: 60, mets: 1.3 }), out);
       low = Math.min(low, scores(F).health);
     }
-    const st = site(F), s = scores(F), hope = Math.min(14, (F.simDist || 0) / 260) * (S.origin.who === "nobody" ? 1.1 : 0.7) + (st ? st.signal * 14 + (st.fire > 0 ? 3 : 0) : 0) * (S.origin.who === "nobody" ? 0.5 : 1);
+    if (actions.some((a) => a.direction === "to_landmark" && seenHome(S, a.target)) && F.status !== "dead") return { value: 95, low }; // a house they've seen, with someone home
+    const alone = S.origin.who === "nobody" || !!loc(S).homeSites; // no search is coming
+    const st = site(F), s = scores(F), hope = Math.min(14, (F.simDist || 0) / 260) * (alone ? 1.1 : 0.7) + (st ? st.signal * 14 + (st.fire > 0 ? 3 : 0) : 0) * (loc(S).homeSites ? 0 : alone ? 0.5 : 1);
     const astray = Math.min(15, 6 * (F.simBlind || 0)); // hours walked in the dark: the likeliest way to end up more lost
     const lake = afloat(F) ? -12 : 0;
     return { value: F.status === "dead" ? 0 : lake + 20 + 0.5 * s.health + 0.2 * low + hope - astray, low: F.status === "dead" ? 0 : low };
@@ -900,6 +940,7 @@ const Engine = (() => {
     const alts = { rest: [{ effect: "rest", minutes: 60, mets: 1.3 }], shelter: [{ effect: "shelter", minutes: 90, mets: 5, quality: 3, done_steps: ["site", "frame", "cover", "ground"] }],
       travel: [{ effect: "move", minutes: 90, mets: 5.3, direction: "downhill" }], signal: [{ effect: "signal", minutes: 40, mets: 4, quality: 3, done_steps: ["open_place", "contrast", "big"] }] };
     if (S.boat) alts.travel[0].direction = S.origin.go;
+    if (loc(S).homeSites) { delete alts.signal; const h = loc(S).roads.find((x) => seenHome(S, x.id)) || loc(S).roads[0]; if (h && S.found[h.id]) Object.assign(alts.travel[0], { direction: "to_landmark", target: h.id }); }
     if (afloat(S)) { delete alts.shelter; delete alts.travel; delete alts.signal; alts.shore = [{ effect: "row", minutes: 60, direction: "to_shore" }]; alts.harbor = [{ effect: "row", minutes: 60, direction: "to_landmark", target: loc(S).boat.harbor }]; if (S.boat.water > 0.15) alts.bail = [{ effect: "bail", minutes: 15 }]; }
     const ign = afloat(S) ? null : flame(S);
     if (coals(S)) alts.fire = [{ effect: "feed_fire", minutes: 10, quality: 2 }];
@@ -937,11 +978,11 @@ const Engine = (() => {
     S.believed = { ...S.pos };
     S.path = [[Math.round(S.pos.x), Math.round(S.pos.y)]]; S.trail = [[...S.path[0]]];
     S.wet = origin.wet || 0;
-    const B = loc(S).boat; if (B) { S.boat = { afloat: true, water: 0.05, over: false, sighted: false }; const h = loc(S).landmarks.find((l) => l.id === B.harbor); S.found[h.id] = { ...center(S, h.r, h.c) }; }
+    const B = loc(S).boat; if (B) { S.boat = { afloat: true, water: 0.05, over: false, sighted: false }; const h = loc(S).landmarks.find((l) => l.id === B.harbor); S.found[h.id] = { ...center(S, h.r, h.c) }; const v = loc(S).landmarks.find((l) => l.id === loc(S).station); if (v) S.found[v.id] = { ...center(S, v.r, v.c), told: true }; }
     S.search = planSearch(S);
     lookAround(S, env(S), null, 0.7);
     return S;
   }
 
-  return { afloat, boatHere, waves, nearestLand, trackName, create, run, flame, matches, laid, coals, fireSize, pileMins, revive, reviveOdds, creekDist, EARSHOT, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
+  return { afloat, isHome, seenHome, roadName, boatHere, waves, nearestLand, trackName, create, run, flame, matches, laid, coals, fireSize, pileMins, revive, reviveOdds, creekDist, EARSHOT, described, cannot, judge, scores, env, clean, act, cellAt, site, cover, neighbors, nearStream, landmarkAt, roadAt, trackAt, trackWays, oriented, daylight, minutesToDark, mainThreats, available, burnMins, span, holds, has, best, mobility, rnd, pick, dist, center, loc, fork, tick, clamp };
 })();

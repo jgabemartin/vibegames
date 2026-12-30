@@ -41,7 +41,7 @@ The first screen introduces the game. Click **Get Started** to choose a location
 
 1. **Pick an area.** Each card shows its real skyline.
 2. **Read about it.** The next card covers the terrain, the weather and what can kill you there. Your name, difficulty and API key are here too. Click **Start**.
-3. **Read your story.** It has the screen to itself: where you were going, how you got lost and who will miss you, then a list of what's in your pack and the **KEY INFORMATION**: which way a plowed road lies.
+3. **Read your story.** It has the screen to itself: where you were going, how you got lost and who will miss you, then a list of what's in your pack and the **KEY INFORMATION**: which way help lies.
 4. **Click Continue and decide.** Play begins with your first choice: stay and wait, or hike out. On the lake it's keep rowing, or go ashore.
 
 In the first two areas, your story is set in a real place: a peak, river, wilderness or mountain range in the Cascades of Washington or the Adirondacks of New York. There are 26 in each area, and a place won't come up again for at least 19 runs there. The lake always starts off Hamlin Beach State Park, New York, but how far out you are, the storm, your pack and how you got there change.
@@ -54,7 +54,7 @@ You play on real terrain from the same range, not a map of the exact place named
 | Pacific Northwest | South of Stevens Pass. 15 km (9 miles) across | Higher and snowier: rocky ridges, small lakes, long creek valleys |
 | Adirondacks | South of Saranac Lake. 15 km (9 miles) across | Hard cold, bogs and lakes, thick spruce, a few long trails and log lean-tos |
 | Adirondacks | Around Whiteface Mountain. 15 km (9 miles) across | Hardwood slopes, spruce higher up, brooks and beaver ponds |
-| Lake Ontario Shoreline | Around Hamlin Beach State Park. 10 km (6 miles) across | Open water, icy beaches, a closed park, marshy creeks and flat, windswept farm fields |
+| Lake Ontario Shoreline | From Hamlin Beach State Park to the village of Hamlin. 13 km (8 miles) across | Open water, icy beaches, a closed park, marshy creeks, windswept farm fields and a village inland |
 
 The recent weather is for the place named in your story. Weather saved with the game is for the terrain. The lake always uses one of four saved blizzards, so there's no weather to choose.
 
@@ -71,7 +71,7 @@ The recent weather is for the place named in your story. Weather saved with the 
 
 - Trails and old logging roads are easier walking than the woods, and they help you keep your bearings. You can follow one onward, uphill, downhill or by compass direction.
 - You have to notice one first. Snow and darkness hide trails, and you can lose one you're on.
-- **Only a plowed road counts as reaching help.** Nobody drives the logging roads in winter, and many just end.
+- **Only a plowed road counts as reaching help**, except on the lake, where it's the village of Hamlin. Nobody drives the logging roads in winter, and many just end.
 
 ## Your backpack
 
@@ -99,11 +99,15 @@ These numbers are set for game balance, not measured.
 
 You start in an open rowboat in a blizzard, with the shore out of sight. The opening tells you which way it lies, and which way to the mouth of Sandy Creek.
 
-- **Go ashore** and you're off the water soonest, but on an empty beach with a closed park behind it. **Keep rowing** for the creek and it's a longer pull, to sheltered water with a plowed road beside it.
+- **Go ashore** and you're off the water soonest, but on an empty beach with a closed park behind it. **Keep rowing** for the creek and it's a longer pull, to sheltered water, and a shorter walk to the village.
 - **The wind decides how hard each one is.** It pushes the boat the whole time, even while you rest. Rowing into it is slow, and a wind off the land can carry you out.
 - **Waves put water in the boat.** Bail before it gets heavy. A full boat can roll and leave you in the lake, holding on to the hull. You can try to right it or kick for shore.
-- **Landing in surf can soak you.** The creek mouth is calmer.
-- Once ashore, you play as in the other areas. The boat stays where you left it, and you can push off again.
+- **The map fills in along the way you row,** as far as you can see, which in a blizzard is only the water around you.
+- **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. Just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer.
+- Once ashore, the boat stays where you left it, and you can push off again.
+- **Every road is buried, the power is out, and nobody can come looking for you.** To be rescued, you have to walk to the village of Hamlin, about 4 miles inland. The fire station is open, and a few houses near it have someone home.
+- **Plan on a night outdoors.** In deep snow and wind it's most of a day's walk, and the first day is already half gone. The farms along the way are dark and empty, but a porch gives some shelter and a barn gives more.
+- **Roads still help.** Reaching one isn't a rescue, but signs give you their names, and both forks of Lake Road lead to the village. Lights show from about half a mile in clear air, and hardly at all in blowing snow, so it can pay to wait for the storm to ease.
 
 ## Cold water
 
@@ -122,7 +126,7 @@ Creeks and lakes here are cold all year. Floating, swimming or falling in soaks 
 - **Say why.** Naming the danger you're worried about, or the supplies you're weighing, helps your decision score.
 - **Fires need you.** While you're awake beside one, you feed it from your woodpile. If you sleep or walk away, it burns only what's already on it, so feed it first.
 - **Things take time.** Every action moves the clock, and daylight is short in winter.
-- **Your first decision: stay and wait, or hike out** (on the lake: keep rowing, or go ashore). You're always told roughly which way a plowed road lies, and who will miss you and when. Pick a button or answer in your own words. Choosing takes no time, and you can change your mind.
+- **Your first decision: stay and wait, or hike out** (on the lake: keep rowing, or go ashore). You're always told roughly which way help lies, and who will miss you and when. Pick a button or answer in your own words. Choosing takes no time, and you can change your mind.
 - There's no phone service.
 
 ### If you pass out
@@ -149,7 +153,7 @@ On a phone, these are three tabs: Story, Status and Map.
 | Part | Points |
 |---|---|
 | Decision quality | 40 |
-| Objective: found, or reached a road | 30 |
+| Objective: found, or reached a road (on the lake, the village) | 30 |
 | Condition at the end | 30 |
 
 Decision quality is judged on what you could have known at the time, not on luck. For each big decision the game plays out your choice and several others and compares the average results. The debrief shows your best and riskiest decisions, what your technique was missing, the real dates of the weather and the true map.
@@ -158,7 +162,7 @@ Decision quality is judged on what you could have known at the time, not on luck
 
 - **Weather:** real hourly records from [Open-Meteo](https://open-meteo.com/). The forecast you remember is the real one from the day before, mistakes included. The lake's four blizzards are records for a point just offshore, starting December 24, 2022, February 16, 2025, December 26, 2025 and February 18, 2026. The game adds blowing snow, which the records leave out, so you see less than they say.
 - **Sun and moon:** calculated for the terrain and date, using NOAA's method for the sun.
-- **The lake:** wave height comes from the wind and how far it has blown over open water, using the JONSWAP formula. How the boat rows, drifts, fills and rolls was chosen to play well. The game treats the Lake Ontario State Parkway and the park's roads as buried in drifts for the whole storm. Really, only the western part of the parkway closes for winter.
+- **The lake:** wave height comes from the wind and how far it has blown over open water, using the JONSWAP formula. How the boat rows, drifts, fills and rolls was chosen to play well. The roads, their names, the village, the fire station and the number of buildings in each square are real. The rest is made up: every road staying buried for 72 hours, the power cut, the empty farms, and which houses are lit or can shelter you. Those are picked at random and say nothing about the real ones.
 - **Land:** real elevations in all five pieces of terrain. Trails, logging roads, lakes, lean-tos, trailheads and the fire lookout come from OpenStreetMap, and forest type comes from USGS satellite maps. Creeks are worked out from the slopes and checked against mapped ones.
 - **Not a real map:** everything is rounded to 250 m squares, and some landmarks are invented (such as the cabins, boulders and hollow trees). The opening story names a real place, but the land, the names on the map and the way to the road belong to the piece of terrain being used, not that place. Never use it to find your way.
 - **Passing out:** the chances of waking are made up for play. In real life, people this cold, dry or hurt often don't wake without help.
@@ -177,6 +181,7 @@ None of them reviewed or endorsed this game.
 - Elevations from the Copernicus DEM, through Open-Meteo.
 - Trails, roads, water and shelters © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The `location-` files are built from it and are shared under the same license.
 - Land cover from the USGS National Land Cover Database 2021 (public domain).
+- Building counts around Hamlin from [USA Structures](https://disasters.geoplatform.gov/USA_Structures/), by FEMA and Oak Ridge National Laboratory. The game keeps only how many stand in each 250 m square, with no addresses.
 - Campfire sound: "Fireplace crackling", recorded by Joshua Chivers.
 - Creek sound: "Heavy creek water ambience", by Jam FX.
 - Night sounds: "Werewolf howl, spacious" by Locran, "Wolf howls in distance" by GFX Sounds, "Tawny owls hooting at night" by Ivo Vicic, "Owl hooting in the night" by Epic Stock Media and "Owl whooing" by Jeff Kaale.
@@ -230,4 +235,4 @@ These need [Node.js](https://nodejs.org/).
 
 - `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `water`, `waiting`, `judging`, `sight` or `lake` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks`, `whiteface` or `ontario`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
-- `node tools/test-referee.mjs`: sends 66 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
+- `node tools/test-referee.mjs`: sends 70 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.

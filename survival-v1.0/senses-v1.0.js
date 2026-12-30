@@ -36,11 +36,11 @@ const Senses = (() => {
 
   // The boat, for the panel and the AI. null when a run has none
   function boat(S) {
-    const B = S.boat; if (!B) return null; if (!B.afloat) return { where: Engine.boatHere(S) ? "pulled up on the beach here" : "left behind on the shore" };
+    const B = S.boat; if (!B) return null; if (!B.afloat) return { where: Engine.boatHere(S) ? "stuck in the slush just off the beach here" : "left behind on the shore" };
     const H = Engine.waves(S), e = Engine.env(S), near = Engine.nearestLand(S), know = Engine.oriented(S, e), L = Engine.loc(S);
-    return { where: "out on the open lake", state: B.over ? "swamped: you're in the water, holding on to the hull" : B.water < 0.08 ? "nearly dry inside" : B.water < 0.35 ? "a few inches of water in it" : B.water < 0.65 ? "about a third full of water, heavy" : "more than half full, wallowing",
+    return { where: B.ice ? "stopped by heavy slush at the edge of the shore ice, about 20 yards from the beach" : "out on the open lake", state: B.over ? "swamped: you're in the water, holding on to the hull" : B.water < 0.08 ? "nearly dry inside" : B.water < 0.35 ? "a few inches of water in it" : B.water < 0.65 ? "about a third full of water, heavy" : "more than half full, wallowing",
       waves: H < 0.3 ? "a short chop" : H < 0.7 ? "steep little waves, up to your knees" : H < 1.3 ? "waves about 3 feet high" : H < 2 ? "waves 4 to 6 feet high" : "waves higher than your head",
-      wind_pushes_you: know ? dirName(-Math.sin((e.dir * Math.PI) / 180), Math.cos((e.dir * Math.PI) / 180)) : "unsure", shore: B.sighted ? `in sight${know ? ", to the " + dirName(near.x - S.pos.x, near.y - S.pos.y) : ""}` : `out of sight, somewhere to the ${L.boat.shore}` };
+      wind_pushes_you: know ? dirName(-Math.sin((e.dir * Math.PI) / 180), Math.cos((e.dir * Math.PI) / 180)) : "unsure", shore: B.ice ? "about 20 yards off, across slush and broken ice" : B.sighted ? `in sight${know ? ", to the " + dirName(near.x - S.pos.x, near.y - S.pos.y) : ""}` : `out of sight, somewhere to the ${L.boat.shore}` };
   }
 
   // The weather in a word or two, for the panel: what's falling comes first, then fog, then cloud
@@ -87,7 +87,7 @@ const Senses = (() => {
   function named(S) {
     const L = Engine.loc(S), here = Engine.cellAt(S).i, know = Engine.oriented(S, Engine.env(S)), at = new Map(Object.entries(S.seen).map(([k, i]) => [i, k.split(",").map((v) => (+v + 0.5) * L.cell)]));
     return (L.labels || []).map(([kind, name, squares]) => {
-      const d = squares.filter((i) => at.has(i)).map((i) => { const [y, x] = at.get(i); return { x: x - S.believed.x, y: y - S.believed.y, m: Math.hypot(x - S.believed.x, y - S.believed.y) }; }).sort((a, b) => a.m - b.m)[0];
+      const d = squares.filter((i) => at.has(i) && (kind !== "road" || S.tracks?.[i])).map((i) => { const [y, x] = at.get(i); return { x: x - S.believed.x, y: y - S.believed.y, m: Math.hypot(x - S.believed.x, y - S.believed.y) }; }).sort((a, b) => a.m - b.m)[0];
       return d && { name, kind, right_here: squares.includes(here), rough_direction: know ? dirName(d.x, d.y) : "unsure", rough_distance_miles: +(d.m / 1609).toFixed(1) };
     }).filter(Boolean).sort((a, b) => a.rough_distance_miles - b.rough_distance_miles).slice(0, 10);
   }
@@ -102,7 +102,7 @@ const Senses = (() => {
       return { id, name: L.name, rough_direction: know ? dirName(p.x - S.believed.x, p.y - S.believed.y) : "unsure", rough_distance_miles: +(d / 1609).toFixed(1) };
     });
     const tk = Engine.trackAt(S, c), T = tk && Rules.TRACK[tk], L0 = Engine.loc(S), runs = tk ? Engine.trackWays(S, c.i).map((x) => { const dr = Math.floor(x.end / L0.n) - c.r, dc = (x.end % L0.n) - c.c; return `${x.elev > c.elev + 15 ? "uphill" : x.elev < c.elev - 15 ? "downhill" : "along the level"}${know ? " to the " + dirName(dc, dr) : ""}`; }) : [];
-    const track = tk ? `${Engine.trackName(S, tk, e.ground > 0.08)}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
+    const track = tk ? `${Engine.roadName(S, c.i) ? Engine.roadName(S, c.i) + ", " : ""}${Engine.trackName(S, tk, e.ground > 0.08)}, running ${[...new Set(runs)].slice(0, 4).join(" and ") || "nowhere clear"}` : null;
     const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S), water = Engine.creekDist(S);
     return {
       conscious: !S.out, time: { day: d + 1 - Math.floor(S.startMin / 1440), clock: Story.clock(S.min), hours_since_start: Math.round((S.min - S.startMin) / 60), part: w.phase, sunset_in_minutes: w.phase === "day" ? Math.round(left) : null },

@@ -1,7 +1,7 @@
 // Survival!: the hand-drawn map. During a run it shows only what the player has seen, placed where
 // they believe it is. The debrief shows the true map. Both have red contour lines and can be zoomed and dragged.
 const MapView = (() => {
-  const TONE = { F: [94, 122, 84], f: [139, 160, 112], c: [176, 170, 116], m: [203, 201, 146], r: [178, 168, 152], h: [171, 160, 124], w: [142, 156, 136], l: [126, 164, 178], o: [150, 186, 200], b: [214, 208, 186] };
+  const TONE = { F: [94, 122, 84], f: [139, 160, 112], c: [176, 170, 116], m: [203, 201, 146], r: [178, 168, 152], h: [171, 160, 124], w: [142, 156, 136], l: [126, 164, 178], o: [150, 186, 200], b: [214, 208, 186], v: [208, 196, 172] };
   const INK = "#2f3a34";
   const RED = "214,28,20", FT = 3.28084, MAX = 90; // MAX: the closest zoom, in pixels to a map square
   const views = new WeakMap(); // each canvas's zoom, and the point it's centered on (null: whatever fits)
@@ -67,14 +67,14 @@ const MapView = (() => {
   // Real names, on what's drawn: every one on the true map as room allows, and otherwise only what has been seen, where the player
   // believes it is. Each tries a few spots, always in the same order, so names hold still while the map moves
   const WATER = "#1d5673";
-  function names(g, L, cells, at, { X, Y, u, W, H, busy }) {
-    const where = new Map(cells.map(([r, c, i]) => [i, [r, c]])), rank = { peak: 0, lake: 1, creek: 2, pass: 3, falls: 4 };
+  function names(g, S, truth, L, cells, at, { X, Y, u, W, H, busy }) {
+    const where = new Map(cells.map(([r, c, i]) => [i, [r, c]])), rank = { peak: 0, lake: 1, creek: 2, pass: 3, falls: 4, road: 5 };
     const free = (q) => q[0] > 2 && q[1] > 2 && q[2] < W - 2 && q[3] < H - 2 && !busy.some((o) => q[0] < o[2] && q[2] > o[0] && q[1] < o[3] && q[3] > o[1]);
     const write = (text, x, y, turn, color) => { g.save(); g.translate(x, y); g.rotate(turn); g.lineJoin = "round"; g.lineWidth = 4; g.strokeStyle = "rgba(240,232,208,.92)"; g.strokeText(text, 0, 4); g.fillStyle = color; g.fillText(text, 0, 4); g.restore(); };
     g.textAlign = "center";
     const size = ([k, , s]) => (k === "lake" || k === "creek" ? s.length : 0);
     for (const [kind, name, squares] of L.labels.slice().sort((a, b) => rank[a[0]] - rank[b[0]] || size(b) - size(a))) {
-      const seen = squares.filter((i) => where.has(i)); if (!seen.length) continue;
+      const seen = squares.filter((i) => where.has(i) && (kind !== "road" || truth || S.tracks?.[i])); if (!seen.length || (kind === "road" && (squares.length < 8 || u < 7))) continue;
       const wet = kind === "lake" || kind === "creek"; g.font = `${wet ? "italic " : ""}${kind === "peak" ? 13 : 12}px Readout, Consolas, monospace`;
       const w = g.measureText(name).width / 2 + 3, spot = (i) => { const [r, c] = where.get(i); return [X(c + 0.5), Y(r + 0.5)]; };
       if (kind === "creek") { // along the water, turned to follow it
@@ -89,10 +89,10 @@ const MapView = (() => {
         continue;
       }
       let x = 0, y = 0;
-      if (kind === "lake") { for (const i of seen) { const p = spot(i); x += p[0] / seen.length; y += p[1] / seen.length; } [x, y] = seen.map(spot).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0]; } else [x, y] = spot(seen[0]);
+      if (kind === "lake") { for (const i of seen) { const p = spot(i); x += p[0] / seen.length; y += p[1] / seen.length; } [x, y] = seen.map(spot).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0]; } else [x, y] = spot(seen[kind === "road" ? seen.length >> 1 : 0]);
       const put = [[x, kind === "lake" ? y : y - 15], [x, y + 17], [x + w + 10, y], [x - w - 10, y], [x, y - 17]].find(([a, b]) => free([a - w, b - 7, a + w, b + 8])); if (!put) continue;
       busy.push([put[0] - w, put[1] - 7, put[0] + w, put[1] + 8]);
-      if (kind !== "lake") { // a white-topped triangle for a peak, two curves for a pass, falling lines for a waterfall
+      if (kind !== "lake" && kind !== "road") { // a white-topped triangle for a peak, two curves for a pass, falling lines for a waterfall
         busy.push([x - 6, y - 7, x + 6, y + 6]); g.lineWidth = 1.6; g.strokeStyle = kind === "falls" ? WATER : INK; g.fillStyle = "#fffaf0"; g.beginPath();
         if (kind === "peak") { g.moveTo(x, y - 6); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath(); g.fill(); } else if (kind === "pass") { g.arc(x - 7, y, 5, -0.9, 0.9); g.moveTo(x + 7 - 5 * Math.cos(0.9), y + 5 * Math.sin(0.9)); g.arc(x + 7, y, 5, Math.PI - 0.9, Math.PI + 0.9); } else for (const k of [-3, 0, 3]) { g.moveTo(x + k, y - 5); g.lineTo(x + k, y + 5); }
         g.stroke();
@@ -133,6 +133,8 @@ const MapView = (() => {
       g.fillStyle = `rgb(${t})`; g.fillRect(X(c), Y(r), u + 0.6, u + 0.6);
       if (u > 9 && "Ff".includes(L.cover[tr][tc])) { g.fillStyle = "rgba(38,60,44,.45)"; for (let q = 0; q < (L.cover[tr][tc] === "F" ? 3 : 1); q++) { const a = X(c) + u * (0.25 + 0.25 * q), b = Y(r) + u * (0.35 + 0.3 * ((q + r) % 2)); g.beginPath(); g.moveTo(a, b - u * 0.17); g.lineTo(a + u * 0.1, b + u * 0.1); g.lineTo(a - u * 0.1, b + u * 0.1); g.fill(); } }
     }
+    // Real buildings, as many as stand in each square, though not exactly where
+    if (L.buildings && u > 6) for (const [r, c, i] of cells) { const n = Math.min(9, parseInt(L.buildings[Math.floor(i / L.n)][i % L.n], 36)); g.fillStyle = "rgba(60,52,44,.62)"; for (let k = 0; k < n; k++) { const a = Math.abs(Math.sin(i * 12.9 + k * 78.2) * 43758.5) % 1, b = Math.abs(Math.sin(i * 39.3 + k * 11.1) * 24634.6) % 1, z = Math.max(1.4, u * 0.075); g.fillRect(X(c) + u * (0.08 + 0.8 * a), Y(r) + u * (0.08 + 0.8 * b), z, z); } }
     // Red contour lines: every 100 feet up close, 200 or 400 from farther out, with every fifth one heavier and marked with its height
     const step = (u < 12 ? 400 : u < 24 ? 200 : 100) / (L.boat ? 10 : 1), // the lakeshore is nearly flat, so its lines are closer together
        lines = (V.lines[step] ??= contours(L, cells, at, step)), tags = [];
@@ -167,7 +169,8 @@ const MapView = (() => {
     for (const l of L.landmarks) {
       const p = truth ? { x: (l.c + 0.5) * L.cell, y: (l.r + 0.5) * L.cell } : S.found[l.id];
       if (!p) continue;
-      const [a, b] = M(p); g.fillStyle = INK; g.beginPath(); g.moveTo(a, b - 6); g.lineTo(a + 5, b + 4); g.lineTo(a - 5, b + 4); g.fill();
+      const [a, b] = M(p); if (l.lit) { for (const [col, w] of [[INK, 7], ["#f4c531", 5]]) { g.fillStyle = col; g.beginPath(); g.moveTo(a - w - 1, b - 1); g.lineTo(a, b - w - 3); g.lineTo(a + w + 1, b - 1); g.lineTo(a + w - 1, b - 1); g.lineTo(a + w - 1, b + w); g.lineTo(a - w + 1, b + w); g.lineTo(a - w + 1, b - 1); g.fill(); } if (!truth || S.found[l.id] || u > 14) tagAt(a, b + 20, l.name.replace(/^an? /, "").replace(/ with .*| by .*|,.*/, "")); continue; }
+      g.fillStyle = INK; g.beginPath(); g.moveTo(a, b - 6); g.lineTo(a + 5, b + 4); g.lineTo(a - 5, b + 4); g.fill();
       if (!truth || S.found[l.id] || u > 14) tagAt(a, b + 18, l.name.replace(/^an? /, ""));
     }
     for (const s of Object.values(S.sites)) {
@@ -177,7 +180,7 @@ const MapView = (() => {
       if (s.fire > 0) { g.fillStyle = "#d9622b"; g.beginPath(); g.arc(a + 11, b + 2, 4, 0, 7); g.fill(); }
       if (s.signal > 0.1) { g.strokeStyle = "#a83f2b"; g.beginPath(); g.moveTo(a - 17, b - 4); g.lineTo(a - 9, b + 4); g.moveTo(a - 9, b - 4); g.lineTo(a - 17, b + 4); g.stroke(); }
     }
-    if (L.labels) names(g, L, cells, at, { X, Y, u, W, H, busy });
+    if (L.labels) names(g, S, truth, L, cells, at, { X, Y, u, W, H, busy });
     g.font = "11px Readout, Consolas, monospace"; g.textAlign = "center"; g.lineJoin = "round";
     for (const t of tags) {
       const a = X(t.x), b = Y(t.y), s = Number(t.ft).toLocaleString("en-US") + " ft", w = g.measureText(s).width / 2, dx = w * Math.abs(Math.cos(t.turn)) + 5 * Math.abs(Math.sin(t.turn)), dy = w * Math.abs(Math.sin(t.turn)) + 5 * Math.abs(Math.cos(t.turn));

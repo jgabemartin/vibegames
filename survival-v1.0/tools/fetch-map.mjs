@@ -1,5 +1,5 @@
 // Gets the real trails, roads, creeks and shelters (OpenStreetMap) and land cover (USGS) for an area, once, at build time.
-// Usage: node fetch-map.mjs <centerLat> <centerLon> <squares across> <out.json>
+// Usage: node fetch-map.mjs <centerLat> <centerLon> <squares across> <out.json> [--buildings]
 import fs from "node:fs";
 import zlib from "node:zlib";
 const [lat, lon, N] = process.argv.slice(2, 5).map(Number), out = process.argv[5], CELL = 250, half = (N * CELL) / 2;
@@ -40,8 +40,19 @@ async function landCover() {
   console.log("land cover: farthest color from the legend", worst.toFixed(0));
   return cells;
 }
-const [m, cover] = await Promise.all([osm(), landCover()]);
-fs.writeFileSync(out, JSON.stringify({ lat, lon, n: N, ...m, cover }));
+// How many real buildings stand in each square, from the federal USA Structures data. Only the counts are kept: no addresses or exact places
+async function buildings() {
+  const u = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query?", n = new Array(N * N).fill(0);
+  for (let k = 0, more = true; more; k += 1000) {
+    const r = await fetch(u + new URLSearchParams({ f: "json", where: "1=1", geometry: [box[1], box[0], box[3], box[2]].join(), geometryType: "esriGeometryEnvelope", inSR: "4326", outFields: "LATITUDE,LONGITUDE", returnGeometry: false, orderByFields: "OBJECTID", resultOffset: k, resultRecordCount: 1000 }), { headers: agent, signal: AbortSignal.timeout(40000) }), j = await r.json();
+    if (!j.features) throw new Error("No building data");
+    for (const f of j.features) { const [x, y] = xy({ lat: f.attributes.LATITUDE, lon: f.attributes.LONGITUDE }), a = Math.floor(y / CELL), b = Math.floor(x / CELL); if (a >= 0 && b >= 0 && a < N && b < N) n[a * N + b]++; }
+    more = j.features.length === 1000;
+  }
+  return n;
+}
+const [m, cover, built] = await Promise.all([osm(), landCover(), process.argv.includes("--buildings") ? buildings() : null]);
+fs.writeFileSync(out, JSON.stringify({ lat, lon, n: N, ...m, cover, ...(built ? { buildings: built } : {}) }));
 const tally = (a) => JSON.stringify(a.reduce((o, x) => ((o[x.kind] = (o[x.kind] || 0) + 1), o), {}));
 console.log(tally(m.ways), tally(m.points)); const sum = {}; for (const c of cover) for (const [k, v] of Object.entries(c)) sum[k] = (sum[k] || 0) + v / (N * N * 64); console.log(Object.entries(sum).map(([k, v]) => k + ":" + Math.round(v * 100) + "%").join(" "));
 for (const p of m.points) console.log(p.kind, p.name, "row", Math.floor(p.at[1] / 250), "col", Math.floor(p.at[0] / 250));
