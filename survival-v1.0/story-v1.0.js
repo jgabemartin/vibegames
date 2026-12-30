@@ -55,6 +55,7 @@ const Story = (() => {
     const how = fresh("how", Object.keys(LOST).filter((k) => { const x = LOST[k]; return (x.only ? x.only.includes(act.id) : !RIDES.includes(act.id)) && (!x.group || who === "partner") && (!x.wx || wx[x.wx]) && snow >= (x.snow || 0); }).flatMap((k) => (LOST[k].wx ? [k, k] : [k])));
     const items = new Map(ALWAYS.map((i) => [i, 1])), snacks = ["granola_bar", "trail_mix", "jerky", "sandwich", "candy"];
     for (let i = 0, n = { easy: 3, normal: 2, hard: 1 }[difficulty]; i < n; i++) { const s = pick(snacks); items.set(s, (items.get(s) || 0) + 1); }
+    items.set("matches", { easy: 7, normal: 4, hard: 2 }[difficulty] + Math.floor(r() * { easy: 4, normal: 4, hard: 3 }[difficulty])); // counted, because each one matters
     act.always.forEach((i) => items.set(i, 1));
     const wild = act.maybe.concat("lighter", "foil_blanket", "whistle"), n = { easy: 2, normal: 1 + Math.floor(r() * 2), hard: Math.floor(r() * 2) }[difficulty];
     for (let i = 0; i < n * 3 && [...items.keys()].filter((k) => wild.includes(k)).length < n; i++) items.set(pick(wild), 1);
@@ -100,7 +101,7 @@ const Story = (() => {
 
   // The real place this run's story is set in. Runs saved by earlier builds have only the land to go by
   const spot = (S) => { const L = LOCATIONS[S.loc]; return SPOTS[L.area].find((x) => x.id === S.spot) || { name: L.place, state: L.state, where: "near " + L.place, town: L.place, about: "" }; };
-  const pack = (S) => [...S.items.map((i) => i.name + (i.qty > 1 ? ` × ${i.qty}` : i.qty < 1 ? " (partly eaten)" : "")), `${(S.water * 33.8).toFixed(0)} oz of safe water`, S.raw > 0.03 ? `${(S.raw * 33.8).toFixed(0)} oz of untreated water` : "", S.forage ? "A handful of foraged food" : ""].filter(Boolean);
+  const pack = (S) => [...S.items.map((i) => Rules.ITEMS[i.id]?.many ? `${i.qty} ${i.qty === 1 ? i.name : Rules.ITEMS[i.id].many}` : i.name + (i.qty > 1 ? ` × ${i.qty}` : i.qty < 1 ? " (partly eaten)" : "")), `${(S.water * 33.8).toFixed(0)} oz of safe water`, S.raw > 0.03 ? `${(S.raw * 33.8).toFixed(0)} oz of untreated water` : "", S.forage ? "A handful of foraged food" : ""].filter(Boolean);
   // Ends every opening, whoever wrote the story above it, so the pack and the way out are always exact
   const facts = (S) => `In your pack:\n${pack(S).map((x) => "• " + x).join("\n")}\n\nKEY INFORMATION: ${S.origin.hint}`;
 
@@ -126,7 +127,7 @@ const Story = (() => {
       const t = r.actual >= 60 ? `${Math.floor(r.actual / 60)} h ${r.actual % 60 ? (r.actual % 60) + " min" : ""}`.trim() : `${r.actual} min`;
       p.push(`${r.label} (${t}). ${r.note || ""} ${why(r.why)}`.trim());
     }
-    for (const e of turn.events) p.push((e.type === "fire_out" && e.min ? clock(e.min) + ": " : "") + e.text);
+    for (const e of turn.events) p.push((["fire_out", "coals_out"].includes(e.type) && e.min ? clock(e.min) + ": " : "") + e.text);
     return p.join("\n");
   }
 
@@ -168,12 +169,13 @@ const Bots = (() => {
     return null;
   }
   function camp(S, q) {
-    const st = Engine.site(S), ign = S.items.find((i) => Rules.ITEMS[i.id]?.ignite), e = Engine.env(S);
+    const st = Engine.site(S), ign = Engine.flame(S), e = Engine.env(S);
     if (!(st?.shelter.rain > 0.3)) return { effect: "shelter", minutes: 90, mets: 5, quality: q, done_steps: Q.shelter };
     if (S.search.window) return null; // someone is close: go and make noise instead
     const chilly = S.wet > 0.2 || e.temp < 3 || Engine.scores(S).core < 95, tired = S.body.fatigue > 45;
     if (ign && chilly && !tired && st.wood + st.fuel < 60 && e.phase !== "night") return { effect: "gather_wood", minutes: 60, mets: 4.5, quality: q };
-    if (ign && chilly && !(st.fire > 0) && st.wood > 40 && S.min - (S.botFire || -999) > 90) { S.botFire = S.min; return { effect: "fire", minutes: 25, quality: q, items: [ign.id], done_steps: Q.fire }; }
+    if (ign && chilly && !(st.fire > 0) && !Engine.coals(S) && st.wood > 40 && S.min - (S.botFire || -999) > 90) { S.botFire = S.min; return { effect: "fire", minutes: 25, quality: q, items: [ign.id], done_steps: Q.fire }; }
+    if (chilly && Engine.coals(S) && st.wood > 0) return { effect: "feed_fire", minutes: 10, quality: q };
     if (st.fire > 0 && st.fuel < 90 && st.wood > 0) return { effect: "feed_fire", minutes: 5 };
     return null;
   }

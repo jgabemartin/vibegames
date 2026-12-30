@@ -101,7 +101,7 @@ const Rules = (() => {
   const ITEMS = {
     water_bottle: { name: "water bottle", holds: 1 }, metal_bottle: { name: "steel water bottle", holds: 0.75, boil: true }, bladder: { name: "hydration bladder", holds: 2 },
     granola_bar: { name: "granola bar", kcal: 190 }, trail_mix: { name: "bag of trail mix", kcal: 600 }, jerky: { name: "strip of jerky", kcal: 80 }, sandwich: { name: "half a sandwich", kcal: 300 }, candy: { name: "chocolate bar", kcal: 230 },
-    swiss_knife: { name: "Swiss Army knife", tool: true }, lighter: { name: "disposable lighter", ignite: 0.8 }, matches: { name: "book of matches", ignite: 0.55 }, ferro_rod: { name: "fire-starter rod", ignite: 0.6 }, flare: { name: "road flare", ignite: 0.97, uses: 1, signal: 0.5 },
+    swiss_knife: { name: "Swiss Army knife", tool: true }, lighter: { name: "disposable lighter", ignite: 0.8 }, matches: { name: "match", many: "matches", ignite: 0.55 } /* counted singly; the odds are for 1 match */, ferro_rod: { name: "fire-starter rod", ignite: 0.6 }, flare: { name: "road flare", ignite: 0.97, uses: 1, signal: 0.5 },
     foil_blanket: { name: "foil blanket", clo: 0.5, rain: 0.35, signal: 0.35 }, whistle: { name: "whistle", sound: 0.45 }, paper_map: { name: "folded paper map", map: true }, compass: { name: "small compass", compass: true },
     headlamp: { name: "headlamp", light: 0.45, signal: 0.25 }, bandana: { name: "bandana", cloth: true }, first_aid_kit: { name: "tiny first-aid kit", aid: true }, garbage_bag: { name: "large garbage bag", rain: 0.45, clo: 0.15 },
     rope: { name: "20 feet of cord", cord: true }, spare_socks: { name: "dry spare socks", clo: 0.08 }, bright_vest: { name: "bright orange vest", signal: 0.25 }, camera: { name: "camera with flash", signal: 0.15 }, basket: { name: "mushroom basket" },
@@ -121,8 +121,13 @@ const Rules = (() => {
     seen: { peace: 91, body: 79, light: 76, time: 75, place: 72, joy: 70, unity: 69, border: 61, senses: 60, insight: 54, presence: 51, tunnel: 47, thoughts: 44, past: 26 },
   };
 
+  // How big a fire is kept. heat: 0 to 1; hold: the most wood it can have on it; coals: minutes they stay hot after the flames die.
+  // One hour of ordinary gathering in dense, snow-free forest by day is about 165 units of wood. All tuning
+  const FIRES = { banked: { heat: 0.15, hold: 85, coals: 120 }, small: { heat: 0.4, hold: 85, coals: 60 }, medium: { heat: 0.7, hold: 130, coals: 90 }, big: { heat: 1, hold: 220, coals: 120 } };
+  const burnRate = (heat) => 0.07 + 0.77 * heat; // units of wood a minute
+
   // Jobs that never go ahead until the player has said how. Engine.described checks it
   const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
-  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, FAINT, NDE };
+  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, FIRES, burnRate, FAINT, NDE };
 })();

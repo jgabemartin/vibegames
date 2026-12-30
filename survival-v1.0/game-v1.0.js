@@ -64,9 +64,9 @@
       const full = exchange.length ? exchange.filter((x) => x.who === "Player").map((x) => x.text).concat(text).join(" ") : text;
       if (r.status === "talk" || (r.status === "impossible" && !r.actions?.length) || !r.actions?.length) { exchange = []; say("story", r.reply || "Nothing comes of it."); save(); return; }
       // Whatever the referee let through, a complex job waits until the player has said how. After two tries it goes ahead as badly as it was described
-      const told = new Set(); // one description can't cover two different jobs
+      const told = new Map(); // one description can't cover two different jobs
       for (const [i, a] of r.actions.entries()) {
-        const how = String(a.method || "").trim().toLowerCase(), reused = how && told.has(how) && Rules.NEEDS_DETAIL.includes(a.effect); told.add(how);
+        const how = String(a.method || "").trim().toLowerCase(), reused = how && told.has(how) && told.get(how) !== a.effect && Rules.NEEDS_DETAIL.includes(a.effect); told.set(how, a.effect);
         if ((!reused && Engine.described(S, a, full, asked(a.effect) > 0)) || (!i && Engine.cannot(S, a))) continue;
         if (asked(a.effect) < 2) return ask(a.effect);
         a.quality = 0; a.done_steps = [];
@@ -147,12 +147,12 @@
     first_aid: ["How will you treat it?", [["Clean it, press, cover it and wrap it firmly", 3, ["stop_bleeding", "clean", "cover", "support"]], ["Wrap something around it quickly", 1, ["cover"]]]],
   };
   function options() {
-    const st = Engine.site(S), o = [], add = (label, a, why) => o.push([label, { label, quality: 2, ...a }, why]), night = Engine.env(S).phase === "night", ign = S.items.find((i) => Rules.ITEMS[i.id]?.ignite);
+    const st = Engine.site(S), o = [], add = (label, a, why) => o.push([label, { label, quality: 2, ...a }, why]), night = Engine.env(S).phase === "night", ign = Engine.flame(S), left = Engine.matches(S), laid = Engine.laid(S);
     add("Follow the slope down for an hour", { effect: "move", direction: "downhill", minutes: 60 }); if (Engine.nearStream(S)) add("Follow the creek downstream", { effect: "move", direction: "downstream", minutes: 60 });
     if (Engine.trackAt(S)) { const up = Engine.trackWays(S), h = Engine.cellAt(S).elev; add("Follow the track onward", { effect: "move", direction: "trail", minutes: 60 }); if (up.some((x) => x.elev < h - 10)) add("Follow the track downhill", { effect: "move", direction: "trail_down", minutes: 60 }); if (up.some((x) => x.elev > h + 10)) add("Follow the track uphill", { effect: "move", direction: "trail_up", minutes: 60 }); }
     if (S.path.length > 2) add("Go back the way you came", { effect: "move", direction: "backtrack", minutes: 60 }); add("Climb for a better view", { effect: "move", direction: "uphill", minutes: 40 }); add("Look around", { effect: "scout", minutes: 15 });
     add("Build a shelter", { effect: "shelter", minutes: 90, mets: 5 }); add("Gather firewood", { effect: "gather_wood", minutes: 60, mets: 4.5 });
-    if (st?.fire > 0) { add("Feed the fire", { effect: "feed_fire", minutes: 5 }); add("Dry your clothes by the fire", { effect: "dry_clothes", minutes: 60 }); add("Melt snow", { effect: "melt_snow", minutes: 40 }); } else add("Light a fire", { effect: "fire", minutes: 25, items: ign ? [ign.id] : [] });
+    if (st?.fire > 0) { const size = Engine.fireSize(st); add(size === "banked" ? "Build the fire back up" : "Feed the fire", { effect: "feed_fire", minutes: 5 }); for (const [k, t] of [["small", "Make the fire small, to save wood"], ["big", "Build a big fire, for more heat"], ["banked", "Bank the fire so it burns slowly"]]) if (k !== size) add(t, { effect: "feed_fire", minutes: 5, fire_size: k }); add("Dry your clothes by the fire", { effect: "dry_clothes", minutes: 60 }); add("Melt snow", { effect: "melt_snow", minutes: 40 }); } else if (Engine.coals(S)) add("Bring the fire back from the coals", { effect: "feed_fire", minutes: 10 }); else { if (laid && ign) add(ign.id === "matches" ? `Strike another match (${left} left)` : "Try lighting it again", { effect: "fire", minutes: 5, items: [ign.id], quality: laid.quality, done_steps: laid.steps, again: true }); add(ign?.id === "matches" ? (left === 1 ? "Light a fire (uses your last match)" : `Light a fire (uses 1 of your ${left} matches)`) : "Light a fire", { effect: "fire", minutes: 25, items: ign ? [ign.id] : [] }); }
     if (S.water + S.raw > 0.05 || Engine.nearStream(S)) add("Drink", { effect: "drink", amount: 0.4, minutes: 5 }); if (Engine.nearStream(S)) add("Fill up at the creek", { effect: "collect_water", minutes: 10 });
     if (S.items.some((i) => Rules.ITEMS[i.id]?.kcal) || S.forage) add("Eat something", { effect: "eat", minutes: 5 }); if (S.body.injuries.some((w) => !w.treated)) add("Treat your injury", { effect: "first_aid", minutes: 15 });
     add("Make a ground signal", { effect: "signal", minutes: 40, mets: 4 }); add("Shout and listen", { effect: "signal_sound", minutes: 10 }); add("Work out where you are", { effect: "navigate", minutes: 15 });
@@ -167,7 +167,7 @@
     if (S.plan === null) { for (const k of ["stay", "go"]) button(Story.PLANS[k][0], () => choosePlan(k)); return; }
     if (S.out) { for (const h of HOLDS) button(h, async () => { if (busy) return; Sfx.init(); lock(true); clearRetry(); const before = JSON.stringify(S); say("you", h); try { await comeBack(h, !S.practice); } catch (e) { undo(before, [], e); } finally { lock(false); save(); } }); return; }
     for (const [label, a] of options()) button(label, () => {
-      const m = METHODS[a.effect]; if (!m) return act(label, a);
+      const m = METHODS[a.effect]; if (!m || a.again) return act(label, a);
       box.innerHTML = `<p>${esc(m[0])}</p>`;
       const start = S.min % m[1].length; m[1].map((_, i) => m[1][(i + start) % m[1].length]).forEach(([t, quality, done_steps]) => button(t, () => act(t, { ...a, quality, done_steps }))); button("Never mind", choices);
     });
@@ -260,7 +260,7 @@
   }
   function show() { $("brand").textContent = Story.spot(S).name; $("say").hidden = $("hint").hidden = !!S.practice; $("choices").hidden = !S.practice; refresh(); }
   function resume() {
-    const d = JSON.parse(store(SAVE)); S = d.S; exchange = d.exchange || []; attempt = d.attempt || "";
+    const d = JSON.parse(store(SAVE)); S = d.S; for (const i of S.items) if (i.name === "book of matches") Object.assign(i, { name: "match", qty: 5 }); /* saved before matches were counted */ exchange = d.exchange || []; attempt = d.attempt || "";
     $("log").textContent = ""; S.chat.forEach((m) => bubble(m.who, m.text)); $("start").close(); show();
     if (S.intro) { lock(true); return openIntro(); }
     if (S.status !== "play") finish(); else if (S.out) { if (S.out.told) choices(); else { lock(true); goUnder(!S.practice).finally(() => { lock(false); save(); }); } } else if (S.practice || S.plan === null) choices();
