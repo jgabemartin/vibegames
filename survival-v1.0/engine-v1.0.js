@@ -198,7 +198,16 @@ const Engine = (() => {
     const brush = !o.still && e.ground > 0.05 ? 0.05 * (1 - 0.6 * shell) : 0;
     const drying = (0.03 + 0.05 * (1 - e.rh / 100) + 0.008 * wind + (fire ? 0.3 * st.fire : 0) + (made > 200 ? 0.03 : 0)) * (hit > 0.05 ? 0.4 : 1) * (e.temp < 0 && !fire ? 0.5 : 1);
     S.wet = bath ? Math.max(S.wet, bath.wet) : clamp(S.wet + (hit + brush + sweat * 0.35 - drying) * h, 0, 1);
-    return { sweat, shiver: shiver / REST, net, warmEnough: net > -40 * k };
+    return { sweat, shiver: shiver / REST, net, warmEnough: net > -40 * k, lost: { wet: wetLoss + dry * 0.5 * S.wet, ground: groundLoss * out, wind: dry * clamp(0.13 * wind, 0, 0.6), air: dry * (1 - clamp(0.13 * wind, 0, 0.6)) * 0.45 } };
+  }
+
+  // Tells a chilled player what changed and what is taking their heat: facts they could feel, with no advice
+  const DRAINS = { wet: "Your wet clothes are drawing the heat out of you.", ground: "The ground is pulling the heat out of you.", wind: "The wind cuts straight through your clothes.", air: "The air is colder than your clothes can hold off." };
+  function whyCold(S, t, before) {
+    const top = Object.entries(t.lost).sort((a, b) => b[1] - a[1]), st = site(S), say = [before - S.body.core > 0.15 ? "You're colder than when you settled in." : "You're badly chilled."];
+    for (const [k, v] of top.slice(0, 2)) if (v > top[0][1] * 0.5) say.push(DRAINS[k]);
+    if (st && !(st.fire > 0) && st.coals !== undefined) say.push(coals(S) ? "The fire has died down to coals." : "The fire is out.");
+    return say.join(" ");
   }
 
   // How long wood lasts. A bigger fire burns it faster; rain, which isn't counted here, faster still
@@ -243,7 +252,7 @@ const Engine = (() => {
         const open = k === siteKey(S) ? Math.max(cover(S).rain, 0) : s.shelter.rain;
         if (e.precip > 1 && e.kind !== "snow") s.fuel -= mins * e.precip * 0.11 * (0.3 + s.fire) * (1 - open);
         const here = k === siteKey(S);
-        if (here && !a.sleep && !a.away && s.fuel < 25 && s.wood > 0) { const u = Math.min(s.wood, 45); s.fuel += u; s.wood -= u; } // anyone awake beside a fire keeps it going
+        if (here && !a.sleep && !a.away && !a.letBurn && s.fuel < 25 && s.wood > 0) { const u = Math.min(s.wood, 45); s.fuel += u; s.wood -= u; } // anyone awake beside a fire keeps it going
         if (s.fuel <= 0) { s.coals = S.min + mins + R.FIRES[fireSize(s)].coals; s.fuel = 0; s.fire = 0; if (here) out?.push({ type: "fire_out", text: `The fire died down to coals${a.sleep ? " while you slept" : ""}. ${s.wood > 5 ? `You still have wood for about ${span(pileMins(s))}.` : "The wood is gone."} The coals should stay hot for about ${span(s.coals - S.min - mins)}.` }); }
       } else if (s.coals) {
         if (e.precip > 1 && e.kind !== "snow") s.coals -= mins * e.precip * 0.4 * (1 - (k === siteKey(S) ? cover(S).rain : s.shelter.rain));
@@ -466,6 +475,7 @@ const Engine = (() => {
     return {
       label: String(a.label || effect).slice(0, 80), effect, tech: E.tech || null, steps, quality: q, items,
       missing: list(a.items).filter((i) => i && !S.items.some((x) => x.id === i && x.qty > 0)).slice(0, 3).map(String),
+      until: R.UNTIL[a.until] && ["wait", "rest", "sleep", "move", "dry_clothes"].includes(effect) ? a.until : "", untilClock: clockMins(a.until_clock),
       water: ["wading", "in_it"].includes(a.in_water) ? a.in_water : "",
       size: R.FIRES[a.fire_size] ? a.fire_size : "",
       minutes: clamp(Math.round(num(a.minutes, 20)), E.min, E.max), mets: clamp(num(a.mets, 2), E.mets[0], E.mets[1]),
@@ -479,9 +489,28 @@ const Engine = (() => {
     return { dead_wood: wood, live_boughs: "Ffcw".includes(c.cover), bark: wood, moss_or_needles: wood, fallen_log: wood, snow: e.ground > 0.03, rocks: c.cover === "r" || nearStream(S) || e.ground < 0.05, stream_water: nearStream(S), mud: nearStream(S) && e.ground < 0.05 }[m];
   }
 
+  // "Until..." in the player's own terms. Times are worked out here, so nobody has to guess when the sun comes up
+  function clockMins(t) { const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(t || "").trim()); return m ? +m[1] * 60 + +m[2] : null; }
+  function untilMins(S, a) { // minutes to wait, or Infinity when it depends on what happens
+    const d = Math.floor(S.min / 1440), next = (f) => { for (let k = d; k <= d + 2; k++) { const v = f(k); if (v !== null && v !== undefined && k * 1440 + v > S.min) return k * 1440 + v - S.min; } return Infinity; };
+    if (a.until === "daylight") return next((k) => daylight(S, k).sunrise);
+    if (a.until === "dark") return next((k) => daylight(S, k).sunset);
+    if (a.until === "time" && a.untilClock !== null) return next(() => a.untilClock);
+    return a.until === "time" ? a.minutes : Infinity;
+  }
+  function untilMet(S, a) {
+    if (a.until === "dry_sky") return env(S).kind === "none";
+    if (a.until === "fire_low") { const st = site(S); return !(st?.fire > 0) || burnMins(st, st.fuel) <= 30; }
+    return false;
+  }
+
   // Extra checks on what each kind of action needs. Returns a reason it can't be done, or null.
   function cannot(S, a) {
     const st = site(S), wood = available(S, "dead_wood");
+    if (a.until === "daylight" && env(S).phase === "day" && S.min % 1440 < 660) return "It's already light."; // just after dawn they mean this morning, not tomorrow
+    if (a.until === "dark" && env(S).phase !== "day") return "It's already dark.";
+    if (a.until === "dry_sky" && env(S).kind === "none") return "Nothing is falling right now.";
+    if (a.until === "fire_low" && untilMet(S, a)) return st?.fire > 0 ? "The fire is already burning low." : "There's no fire burning here.";
     if (a.effect === "fire" && st?.fire > 0) return "A fire is already burning here.";
     if (a.effect === "fire" && !(wood || st?.wood > 0)) return "There's nothing here to burn.";
     if (a.effect === "gather_wood" && !wood) return "There's no wood within reach here.";
@@ -510,7 +539,8 @@ const Engine = (() => {
     const E = R.EFFECTS[a.effect], m0 = scores(S);
     if (a.effect === "drink") drink(S, a, out);
     if (a.effect === "eat") eat(S, a, out);
-    let need = a.minutes;
+    const settled = ["wait", "rest", "sleep"].includes(a.effect); let need = a.minutes, rough = 0;
+    if (a.until) need = Math.max(1, Math.ceil(Math.min(untilMins(S, a), settled ? R.LONGEST : E.max)));
     if (E.work) { // building jobs take the work they take
       const e = env(S), slow = 1 / (clamp(0.45 + e.light * 0.9, 0.45, 1) * (1 - S.body.fatigue * 0.004) * (0.6 + 0.4 * (m0.mind / 100)) * (S.body.injuries.some((w) => ["cut", "burn", "cold_hands"].includes(w.type) && w.sev > 0.25) ? 0.8 : 1));
       need = Math.round(clamp(Math.max(a.minutes, E.work * 0.6) * slow * (0.85 + rnd(S) * 0.4), E.min, E.max * 1.5));
@@ -519,7 +549,7 @@ const Engine = (() => {
     }
     if (["fire", "feed_fire"].includes(a.effect) && coals(S)) need = 10;
     const still = STILL.has(a.effect), sleep = a.effect === "sleep", b0 = Object.fromEntries(Object.entries(m0).map(([k, v]) => [k, R.band(v)])), e0 = env(S);
-    const how = { mets: a.mets, still, sleep, lying: sleep || a.effect === "rest", away: a.effect === "move" };
+    const how = { mets: a.mets, still, sleep, lying: sleep || a.effect === "rest", away: a.effect === "move", letBurn: a.until === "fire_low" }, core0 = S.body.core;
     const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
     while (res.actual < need) {
       const dt = Math.min(STEP, need - res.actual), mark = out.length;
@@ -535,7 +565,8 @@ const Engine = (() => {
       if (how.water && !res.water) { const T = waterTemp(e), icy = T < 6 ? "icy" : T < 11 ? "very cold" : "cold"; res.water = how.water; out.push({ type: "soak", text: how.water === "in_it" ? `You're in the water, and it's ${icy}. It takes your breath away and soaks you to the skin.` : `The water is ${icy}. It fills your boots and soaks your legs.` }); }
       const t = tick(S, dt, how, out);
       res.actual += dt; for (const x of out.slice(mark)) x.min ??= S.min;
-      if (S.sim) { if (ended(S)) break; continue; }
+      if (S.shiver > 0.8 || S.body.core < 35.8) rough += dt; // shivering hard enough to feel it all night
+      if (S.sim) { if (ended(S) || untilMet(S, a)) break; continue; }
       e = env(S);
       if (a.effect === "move" || a.effect === "scout") lookAround(S, e, out, a.effect === "scout" ? 1.7 : 1);
       if (a.effect === "scout" && S.status === "play") noticeTrack(S, e, 1.5, out);
@@ -544,20 +575,32 @@ const Engine = (() => {
       // Reasons to stop and let the player think again
       const left = need - res.actual, s = scores(S);
       let why = out.slice(mark).some((x) => x.stop) ? "something_noticed" : out.slice(mark).some((x) => x.type === "injury") ? "injury" : null;
+      // Each warning is given once. It comes back only when things get worse, or hours later, so a choice to carry on is respected
+      const warned = (S.warned ??= {}), fresh = (k, level) => { const w = warned[k]; if (w && w.level >= level && S.min - w.min < 240) return false; warned[k] = { level, min: S.min }; return true; };
+      if (S.body.core > 36.3 && warned.chill) delete warned.chill;
       if (!why && left >= 15) {
-        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { why = k === "core" && how.water && S.body.core < 37 ? "cold_water" : "condition_" + k; b0[k] = R.band(s[k]); break; }
+        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { b0[k] = R.band(s[k]); if (!fresh(k, b0[k])) continue; why = k !== "core" || S.body.core > 37 ? "condition_" + k : how.water ? "cold_water" : sleep ? "woke_cold" : "got_colder"; break; }
         if (why === "condition_injury") { // say which one, and why it's worse
           const b = S.body, bled = b.injuries.filter((w) => w.bleed > 0).sort((x, y) => y.bleed - x.bleed)[0], w = R.score("blood", b.blood) <= s.injury && bled || b.injuries.slice().sort((x, y) => y.sev - x.sev)[0], it = w.name.replace(/^an? /, "");
           out.push({ type: "worse", text: w === bled ? `You've lost a lot of blood from the ${it}.` : `The ${it} from earlier ${/ribs|fingers/.test(it) ? "are" : "is"} getting worse with all this moving around.` });
         }
-        if (!why && !sleep && e.kind !== "none" && e0.kind === "none" && e.precip > 0.3) why = "weather";
-        if (!why && !sleep && e.phase !== "day" && e0.phase === "day" && a.effect !== "rest") why = "darkness";
-        if (!why && sleep && S.body.core < 35.6 && t.t.net < 0) why = "woke_cold";
-        if (!why && sleep && e.phase === "day" && e0.phase !== "day" && S.body.sleepDebt < 3) { res.status = "done"; res.note = "You wake to daylight."; break; }
+        if (!why && !sleep && e.kind !== "none" && e0.kind === "none" && e.precip > 0.3 && a.until !== "dry_sky" && fresh("weather", 1)) why = "weather";
+        if (!why && !sleep && e.phase !== "day" && e0.phase === "day" && a.effect !== "rest" && a.until !== "dark") why = "darkness";
+        // Asleep and chilled: wakes once, then again only after losing about another 2°F
+        if (!why && sleep && S.body.core < 35.6 && t.t.net < 0 && (!warned.chill || S.body.core <= warned.chill.core - 1)) why = "woke_cold";
+        if (!why && settled && out.slice(mark).some((x) => x.type === "fire_out") && a.until !== "fire_low") why = "fire_died";
+        if (["woke_cold", "got_colder"].includes(why)) { warned.chill = { core: S.body.core }; out.push({ type: "cold", min: S.min, text: whyCold(S, t.t, core0) }); }
+        if (!why && sleep && !a.until && e.phase === "day" && e0.phase !== "day" && S.body.sleepDebt < 3) { res.status = "done"; res.note = "You wake to daylight."; break; }
       }
       if (why) { res.status = left > 0 ? "interrupted" : "done"; res.why = why; if (left > 0) break; }
+      if (untilMet(S, a)) { res.note = a.until === "dry_sky" ? "It has stopped falling." : "The fire has burned low."; break; }
     }
     if (S.status !== "play" || S.out) return res;
+    if (settled && !S.sim && !res.note && res.actual >= 30) { // a whole night can pass in one turn, so say how it went
+      const at = Story.clock(S.min);
+      if (sleep) res.note = rough > res.actual / 2 ? `You doze and wake, shivering, until ${at}.` : `You sleep until ${at}.`;
+      else if (a.until) res.note = `It's ${at}${rough > res.actual / 2 ? ", and you've been shivering most of that time" : ""}.`;
+    }
     if (E.work) {
       const part = res.actual / need, old = S.progress[a.effect]?.at === siteKey(S) ? S.progress[a.effect].part : 0;
       if (res.status === "interrupted" && part < 0.95) { S.progress[a.effect] = { at: siteKey(S), part: clamp(old + (1 - old) * part, 0, 0.95) }; res.ok = null; res.note = `About ${Math.round(100 * S.progress[a.effect].part)}% finished.`; return res; }

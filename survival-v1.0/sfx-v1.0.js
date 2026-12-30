@@ -1,4 +1,4 @@
-// Survival!: wind and rain made from filtered noise, and a recorded campfire and creek (the -loop files).
+// Survival!: wind and rain made from filtered noise, a recorded campfire and creek (the -loop files), and recorded animals (the night- and day- files).
 const Sfx = (() => {
   const MUTE = "survivalPnwSoundOff", phone = matchMedia("(pointer: coarse)").matches, LOUD = phone ? 1.8 : 0.9; // phone speakers are quiet
   let ctx = null, master, noise, ch = {}, muted = false;
@@ -32,6 +32,52 @@ const Sfx = (() => {
     }, () => {});
     document.head.append(el);
   }
+  // Animals heard far off at night. Each recording is fetched only when its turn comes. vol brings them all to about the same distance
+  const NIGHT = {
+    howl: { data: () => NIGHT_HOWL_MP3, vol: 0.32, heard: "a long, lone howl, far off" }, wolves: { data: () => NIGHT_WOLVES_MP3, vol: 0.36, heard: "wolves howling, far off" },
+    tawny: { data: () => NIGHT_TAWNY_MP3, vol: 3.2, heard: "owls calling to each other" }, owl: { data: () => NIGHT_OWL_MP3, vol: 1.1, heard: "an owl hooting" }, whoo: { data: () => NIGHT_WHOO_MP3, vol: 1.1, heard: "an owl's single call" },
+  };
+  // Birds by day, only when the sky is at least partly clear, with nothing falling and no fog
+  const DAY = {
+    songa: { data: () => DAY_SONGA_MP3, vol: 0.65, heard: "a small bird singing" }, songb: { data: () => DAY_SONGB_MP3, vol: 0.9, heard: "a small bird singing" },
+    hawk: { data: () => DAY_HAWK_MP3, vol: 0.36, heard: "a hawk's cry, high up" }, forest: { data: () => DAY_FOREST_MP3, vol: 1.1, heard: "birdsong through the trees" },
+  };
+  let nightTimer = 0, nightNow = null, nightTurn = 0;
+  function hush() { nightTurn++; clearTimeout(nightTimer); nightTimer = 0; try { nightNow?.stop(); } catch (e) { /* already over */ } nightNow = null; }
+  // Plays one after a pause, so it comes while the player is reading
+  function call(k, wait) {
+    const N = NIGHT[k] || DAY[k]; if (!ctx || muted || !N) return false; hush();
+    const due = performance.now() + wait * 1000, mine = nightTurn, play = (buf) => { nightTimer = setTimeout(() => { nightTimer = 0; if (muted || !last || last.status !== "play" || last.out) return; const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = buf; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(N.vol, t + 0.15); g.gain.setValueAtTime(N.vol, t + Math.max(0.2, buf.duration - 0.6)); g.gain.linearRampToValueAtTime(0, t + buf.duration); s.connect(g); g.connect(master); s.start(); nightNow = s; s.onended = () => { if (nightNow === s) nightNow = null; }; api.nights.push(k); }, Math.max(0, due - performance.now())); };
+    N.ready ??= new Promise((ok, no) => { const el = document.createElement("script"); el.src = `${NIGHT[k] ? "night" : "day"}-${k}-v1.0.js`; el.onerror = () => { el.remove(); N.ready = null; no(); }; el.onload = () => ctx.decodeAudioData(Uint8Array.from(atob(N.data()), (c) => c.charCodeAt(0)).buffer, ok, no); document.head.append(el); });
+    N.ready.then((buf) => { if (mine === nightTurn) play(buf); }, () => {}); return true; // a newer sound, or quiet, may have been asked for meanwhile
+  }
+  // After a turn that touched the night: maybe an animal, and never more than 2 in one night. Returns the turn's sound, or null
+  function night(S, from) {
+    const dark = (m) => Engine.env(S, m).phase === "night"; if (!ctx || muted || S.status !== "play" || S.out) return null;
+    let at = null; for (let m = S.min; m >= from && at === null; m -= 30) if (dark(m)) at = m; if (at === null) return null;
+    const id = Math.floor((at - 720) / 1440), N = S.nightSounds?.id === id ? S.nightSounds : (S.nightSounds = { id, left: [0, 1, 1, 2][Math.floor(Math.random() * 4)], used: S.nightSounds?.used || [] });
+    if (!N.left || Math.random() > (S.min - from >= 180 ? 0.7 : 0.35)) return null; // long turns may be most of the night
+    let pool = Object.keys(NIGHT).filter((k) => !N.used.includes(k)); if (!pool.length) { pool = Object.keys(NIGHT).filter((k) => k !== N.used.at(-1)); N.used = []; }
+    const k = pool[Math.floor(Math.random() * pool.length)]; if (!call(k, 3 + Math.random() * 7)) return null;
+    N.left--; N.used.push(k); S.heard = { min: S.min, what: NIGHT[k].heard }; return k;
+  }
+  // After a turn that touched clear daylight: 3 or 4 birds a day, spread between sunrise and sunset. Ones missed under
+  // cloud come later that day if it clears, at least 45 minutes apart
+  const fair = (e) => e.phase === "day" && e.kind === "none" && e.cloud < 60 && e.vis >= 2000;
+  function day(S, from) {
+    if (!ctx || muted || S.status !== "play" || S.out) return null;
+    let at = null; for (let m = S.min; m >= from && at === null; m -= 30) if (fair(Engine.env(S, m))) at = m; if (at === null) return null;
+    const id = Math.floor(at / 1440); let D = S.daySounds;
+    if (D?.id !== id) {
+      const l = Engine.daylight(S, id), rise = id * 1440 + l.sunrise, set = id * 1440 + l.sunset, a = Math.max(rise, S.startMin), n = Math.max(1, Math.round(((3 + Math.floor(Math.random() * 2)) * (set - a)) / (set - rise)));
+      D = S.daySounds = { id, due: Array.from({ length: n }, (_, i) => Math.round(a + ((i + Math.random() * 0.8) * (set - a)) / n)), played: 0, last: -999, used: D?.used || [] };
+    }
+    if (D.played >= D.due.filter((x) => x <= at).length || at - D.last < 45) return null;
+    let pool = Object.keys(DAY).filter((k) => !D.used.includes(k)); if (!pool.length) { pool = Object.keys(DAY).filter((k) => k !== D.used.at(-1)); D.used = []; }
+    const k = pool[Math.floor(Math.random() * pool.length)]; if (!call(k, 3 + Math.random() * 7)) return null;
+    D.played++; D.last = at; D.used.push(k); S.heard = { min: S.min, what: DAY[k].heard }; return k;
+  }
+  const animals = (S, from) => night(S, from) || day(S, from); // one a turn at most
   // A loop with no seam: the last moments are blended into the start
   function seamless(buf, { from, to, fade }) {
     const rate = buf.sampleRate, lead = Math.floor(rate * from), F = Math.floor(rate * fade), n = Math.min(buf.length, Math.floor(rate * to)) - lead - F, out = ctx.createBuffer(buf.numberOfChannels, n, rate);
@@ -42,7 +88,7 @@ const Sfx = (() => {
   const creekAt = (m) => (m <= 0 ? 1 : m >= Engine.EARSHOT ? 0 : 0.7 * (1 - m / Engine.EARSHOT) ** 2);
   let last = null;
   function scene(S) {
-    last = S; if (!ctx) return;
+    last = S; if (S.status !== "play" || S.out) hush(); if (!ctx) return;
     const e = Engine.env(S), set = (k, v) => ch[k].g.gain.setTargetAtTime(v, ctx.currentTime, 1.5), st = Engine.site(S), on = S.status === "play" && !S.out;
     set("wind", on ? Math.min(0.9, 0.17 + e.wind * e.cv.wind * 0.1) : 0); set("rain", on && e.kind !== "none" && e.kind !== "snow" ? Math.min(0.3, 0.06 + e.precip * 0.05) : 0);
     const creek = on ? creekAt(Engine.creekDist(S)) : 0, fire = on && st?.fire > 0;
@@ -61,6 +107,7 @@ const Sfx = (() => {
   // Passing out: a heartbeat that slows. Waking: a gasp
   const faint = () => { let at = 0; for (let i = 0; i < 7; i++) { tone(74, 42, 0.16, 0.55, at); tone(62, 38, 0.18, 0.4, at + 0.26); at += 0.85 + i * 0.13; } tone(520, 516, 6, 0.05, 1); };
   const wake = () => { burst("bandpass", 900, 0.8, 0.9, 0.8); burst("bandpass", 600, 0.8, 0.8, 0.45, 1); tone(196, 294, 0.9, 0.18, 0.1); };
-  function toggle() { muted = !muted; try { localStorage.setItem(MUTE, muted ? "1" : "0"); } catch (e) { /* storage blocked */ } if (ctx) master.gain.setTargetAtTime(muted ? 0 : LOUD, ctx.currentTime, 0.1); return muted; }
-  return { init, scene, act, begin, warn, notice, saved, lost, faint, wake, toggle, isMuted: () => muted };
+  function toggle() { muted = !muted; if (muted) hush(); try { localStorage.setItem(MUTE, muted ? "1" : "0"); } catch (e) { /* storage blocked */ } if (ctx) master.gain.setTargetAtTime(muted ? 0 : LOUD, ctx.currentTime, 0.1); return muted; }
+  const api = { nights: [], init, scene, act, begin, warn, notice, saved, lost, faint, wake, toggle, isMuted: () => muted, night, day, animals, hush, NIGHT, DAY };
+  return api;
 })();

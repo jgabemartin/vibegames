@@ -98,6 +98,12 @@ These numbers are set for game balance, not measured.
 
 Creeks and lakes here are cold all year. Floating, swimming or falling in soaks you to the skin and pulls heat out of you many times faster than air. In winter, half an hour in a creek is enough for dangerous cold, and an hour can knock you out. Wading soaks your legs and costs less. Getting out doesn't end it: wet clothes keep chilling you until you dry them.
 
+## Letting time pass
+
+- **Say how long, or say until when.** "Rest for an hour", "sleep until daylight", "wait until dark", "sit here until the snow stops", "rest until the fire burns low" and "wait until 6am" all work. The game works out the time.
+- **You're interrupted when something changes:** you get clearly colder, the fire dies down, the weather turns, searchers come near or you're hurt. Each warning comes once. If you carry on anyway, you're stopped again only when it gets worse, or hours later.
+- **A cold night can pass in a few turns.** You'll sleep badly, and it costs you warmth. When the cold wakes you, the game says what is taking your heat.
+
 ## Playing well
 
 - **Say what you do in your own words.** "Follow the creek down for an hour, then look for a flat spot" works.
@@ -161,6 +167,8 @@ None of them reviewed or endorsed this game.
 - Land cover from the USGS National Land Cover Database 2021 (public domain).
 - Campfire sound: "Fireplace crackling", recorded by Joshua Chivers.
 - Creek sound: "Heavy creek water ambience", by Jam FX.
+- Night sounds: "Werewolf howl, spacious" by Locran, "Wolf howls in distance" by GFX Sounds, "Tawny owls hooting at night" by Ivo Vicic, "Owl hooting in the night" by Epic Stock Media and "Owl whooing" by Jeff Kaale.
+- Day sounds: "Small melodic bird" 2 and 3 by Gamemaster Audio, "Hawk call" by GFX Sounds and "Spring forest birdsong ambience" by Ivo Vicic.
 - Typefaces: Share Tech Mono by Carrois Type Design, and DSEG14 Classic by keshikan, both under the SIL Open Font License 1.1 (`fonts-LICENSE.txt`).
 - `anthropic.min.js` is Anthropic's TypeScript SDK, under the Apache License 2.0 (`anthropic-LICENSE.txt`).
 
@@ -171,7 +179,7 @@ None of them reviewed or endorsed this game.
 - Two areas, with 52 real places for stories and four pieces of real terrain. Each run has a new place, a new starting point and changed land.
 - A guide to each area before you start, and an opening story on its own screen.
 - Real trails, logging roads, lakes, land cover and shelters.
-- Wind and rain sounds, a recorded campfire, a recorded creek that gets louder as you near it, and cues for what you do. The **Sound** button turns them off.
+- Wind and rain sounds, a recorded campfire, a recorded creek that gets louder as you near it, cues for what you do, and now and then an owl or a howl far off at night, never more than 2 a night. By day there are up to 4 bird calls, only while the sky is clear or partly cloudy. The **Sound** button turns them off.
 - Free-text play with Claude as referee and storyteller, and a new origin story each run.
 - Real past weather, calculated daylight and moonlight, and a map you fill in.
 - A digital-display look, with a live picture of the sky and gauges for daylight, light and wind.
@@ -196,6 +204,7 @@ None of them reviewed or endorsed this game.
 - `names-v1.0.js`: real names of peaks, lakes and creeks, made by `tools/fetch-names.mjs`
 - `map-v1.0.js`, `sky-v1.0.js`, `sfx-v1.0.js`: the map, the sky picture and the sounds
 - `fire-loop-v1.0.js`, `creek-loop-v1.0.js`: the campfire and creek recordings, packed so they play from disk
+- `night-*-v1.0.js`, `day-*-v1.0.js`: the night animals and daytime birds, packed the same way and loaded only when one is about to play
 - `sounds/`: the original recordings
 - `anthropic.min.js`: Anthropic's SDK
 - `tools/`: tests, and the scripts that built the land, saved the weather and bundled the SDK
@@ -206,6 +215,6 @@ For a new version, rename the folder and the `-v1.0` files, then update `VERSION
 
 These need [Node.js](https://nodejs.org/).
 
-- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `water`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
+- `node tools/test-engine.mjs`: checks the rules engine. Add `body`, `blackout`, `injury`, `rulings`, `method`, `matches`, `fires`, `water`, `waiting`, `judging` or `sight` to run one group, or `land-` or `balance-` followed by `rainier`, `stevens`, `adirondacks` or `whiteface`.
 - `node tools/test-referee.mjs --dry`: checks the referee test set without calling Claude.
-- `node tools/test-referee.mjs`: sends 56 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.
+- `node tools/test-referee.mjs`: sends 60 typed actions to Claude and checks the rulings. It costs money and reads your key from the `ANTHROPIC_API_KEY` environment variable. Add a model ID to test another model.

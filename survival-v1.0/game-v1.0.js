@@ -93,8 +93,8 @@
   function clearRetry() { retry?.remove(); retry = null; if (!S.practice) $("choices").hidden = true; }
 
   async function resolve(text, ruling, useAI) {
-    const big = ruling.actions.some((a) => a.minutes >= 40 || Rules.EFFECTS[a.effect]?.tech), before = big ? weigh(ruling) : null, alarm0 = Engine.scores(S);
-    const t = Engine.run(S, ruling.actions); Sfx.act(t.results);
+    const big = ruling.actions.some((a) => a.minutes >= 40 || Rules.UNTIL[a.until] || Rules.EFFECTS[a.effect]?.tech), before = big ? weigh(ruling) : null, alarm0 = Engine.scores(S);
+    const t = Engine.run(S, ruling.actions); Sfx.act(t.results); Sfx.animals(S, t.from);
     for (const r of t.results) {
       if (r.tech) { const k = S.tech[r.tech] ??= { quality: -1, steps: [], best: [], tries: 0, worked: false }; k.tries++; k.best = [...new Set([...k.best, ...r.steps])]; if (r.ok && r.quality >= k.quality) Object.assign(k, { quality: r.quality, steps: r.steps, worked: true }); }
       S.log.push({ min: S.min, text: `${Story.clock(S.min)}: ${r.label}. ${r.note || ""}`.trim() });
@@ -156,7 +156,7 @@
     if (S.water + S.raw > 0.05 || Engine.nearStream(S)) add("Drink", { effect: "drink", amount: 0.4, minutes: 5 }); if (Engine.nearStream(S)) add("Fill up at the creek", { effect: "collect_water", minutes: 10 });
     if (S.items.some((i) => Rules.ITEMS[i.id]?.kcal) || S.forage) add("Eat something", { effect: "eat", minutes: 5 }); if (S.body.injuries.some((w) => !w.treated)) add("Treat your injury", { effect: "first_aid", minutes: 15 });
     add("Make a ground signal", { effect: "signal", minutes: 40, mets: 4 }); add("Shout and listen", { effect: "signal_sound", minutes: 10 }); add("Work out where you are", { effect: "navigate", minutes: 15 });
-    add("Rest for an hour", { effect: "rest", minutes: 60, mets: 1.3 }); add(night ? "Sleep" : "Take a long nap", { effect: "sleep", minutes: night ? 360 : 90 });
+    add("Rest for an hour", { effect: "rest", minutes: 60, mets: 1.3 }); if (night) { add("Rest until daylight", { effect: "rest", minutes: 240, mets: 1.3, until: "daylight" }); add("Sleep until daylight", { effect: "sleep", minutes: 360, until: "daylight" }); } else add("Take a long nap", { effect: "sleep", minutes: 90 });
     return o;
   }
   function choices() {
@@ -240,7 +240,7 @@
       if (!mock) { been(id, Engine.cellAt(S)); spots(spot); told(S.origin); }
       window.Telemetry?.started(practice ? "practice" : "with-ai");
       S.chat = []; S.practice = practice; S.version = VERSION; exchange = [];
-      $("log").textContent = ""; $("p-key").value = ""; msg.textContent = ""; lock(true); show(); openIntro(); $("start").close(); Sfx.begin();
+      $("log").textContent = ""; $("p-key").value = ""; msg.textContent = ""; lock(true); Sfx.hush(); show(); openIntro(); $("start").close(); Sfx.begin();
       const st = stream("story", $("intro-text"));
       if (practice) st.done(Story.opening(S)); else try { st.done((await ai.open(S, st.on)).trim() + "\n\n" + Story.facts(S)); } catch (e) { st.done(Story.opening(S)); if (!e.kind) console.error(e); }
       bubble("story", S.chat[0].text); S.intro = true; save(); openIntro();

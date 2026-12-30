@@ -105,7 +105,7 @@ const Senses = (() => {
         fire: st?.fire > 0 ? `${Engine.fireSize(st) === "banked" ? "banked low" : `a ${Engine.fireSize(st)} fire`}, about ${Engine.span(Engine.burnMins(st, st.fuel))} of wood on it` : Engine.coals(S) ? `hot coals, for about ${Engine.span(Math.max(5, Math.round(Engine.coals(S) / 5) * 5))}` : Engine.laid(S) ? "laid but not lit" : "none", spare_wood: st?.wood > 5 ? `about ${Engine.span(Engine.pileMins(st))} of burning` : "none", ground_signal: st?.signal > 0.5 ? "big and clear" : st?.signal > 0.1 ? "weak" : "none" },
       body: Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v.word])), injuries: S.body.injuries.length ? S.body.injuries.map((w) => ({ injury: w.name, cause: w.how || "happened earlier in this run", at: w.min ? Story.clock(w.min) : null, treated: w.treated })) : "none: the player is unhurt", clothes: S.wet > 0.6 ? "soaked" : S.wet > 0.35 ? "wet" : S.wet > 0.15 ? "damp" : "dry",
       carrying: S.items.map((i) => ({ id: i.id, name: i.name, qty: i.qty })), safe_water_liters: +S.water.toFixed(1), untreated_water_liters: +S.raw.toFixed(1), foraged_food: S.forage > 0,
-      materials_nearby: Rules.MATERIALS.filter((m) => Engine.available(S, m)), searchers_close_now: S.search.window ? (S.search.window.kind === "air" ? "a helicopter can be heard" : "distant shouts or whistles") : null,
+      materials_nearby: Rules.MATERIALS.filter((m) => Engine.available(S, m)), distant_animal: S.heard && S.min - S.heard.min <= 60 ? S.heard.what : null, searchers_close_now: S.search.window ? (S.search.window.kind === "air" ? "a helicopter can be heard" : "distant shouts or whistles") : null,
     };
   }
   return { body, weather, headline, perceive, named, phantom, complete, dirName };
