@@ -7,7 +7,7 @@ const Senses = (() => {
 
   function body(S) {
     const s = Engine.scores(S), b = S.body, dry = (b.water / b.mass) * 100;
-    const core = b.core >= 38.5 ? "overheating, head pounding" : b.core >= 37.6 ? "uncomfortably hot" : b.core >= 36.5 ? (S.shiver > 0.8 ? "cold and shivering, but holding" : S.shiver > 0.15 ? "chilly" : "warm enough")
+    const core = b.core >= 38.5 ? "overheating, head pounding" : b.core >= 37.6 ? "uncomfortably hot" : b.core >= 36.5 ? (S.shiver > 0.8 ? "cold and shivering, but holding" : S.shiver > 0.15 ? "chilly" : S.dunk > 0.15 && Engine.env(S).temp < 5 ? "chilled, in wet clothes" : "warm enough")
       : b.core >= 36 ? "cold, shivering" : b.core >= 35 ? "shivering hard" : b.core >= 33 ? "shivering violently, clumsy" : b.core >= 31.5 ? "numb and slurring, shivering in waves" : "strangely calm, no longer shivering";
     return {
       core: { label: "Warmth", word: core, score: s.core },
@@ -36,9 +36,9 @@ const Senses = (() => {
 
   // The boat, for the panel and the AI. null when a run has none
   function boat(S) {
-    const B = S.boat; if (!B) return null; if (!B.afloat) return { where: Engine.boatHere(S) ? "stuck in the slush just off the beach here" : "left behind on the shore" };
+    const B = S.boat; if (!B) return null; if (!B.afloat) return { where: Engine.boatHere(S) ? "stuck in the slush just off the beach here" : B.left ? "gone, adrift on the lake" : "left behind on the shore" };
     const H = Engine.waves(S), e = Engine.env(S), near = Engine.nearestLand(S), know = Engine.oriented(S, e), L = Engine.loc(S);
-    return { where: B.ice ? "stopped by heavy slush at the edge of the shore ice, about 20 yards from the beach" : "out on the open lake", state: B.over ? "swamped: you're in the water, holding on to the hull" : B.water < 0.08 ? "nearly dry inside" : B.water < 0.35 ? "a few inches of water in it" : B.water < 0.65 ? "about a third full of water, heavy" : "more than half full, wallowing",
+    return { where: B.ice ? "stopped by heavy slush at the edge of the shore ice, about 20 yards from the beach" : "out on the open lake", state: B.left ? "gone: you're in the water, swimming, and the wind has taken it" : B.over ? "swamped: you're in the water, holding on to the hull" : B.water < 0.08 ? "nearly dry inside" : B.water < 0.35 ? "a few inches of water in it" : B.water < 0.65 ? "about a third full of water, heavy" : "more than half full, wallowing",
       waves: H < 0.3 ? "a short chop" : H < 0.7 ? "steep little waves, up to your knees" : H < 1.3 ? "waves about 3 feet high" : H < 2 ? "waves 4 to 6 feet high" : "waves higher than your head",
       wind_pushes_you: know ? dirName(-Math.sin((e.dir * Math.PI) / 180), Math.cos((e.dir * Math.PI) / 180)) : "unsure", shore: B.ice ? "about 20 yards off, across slush and broken ice" : B.sighted ? `in sight${know ? ", to the " + dirName(near.x - S.pos.x, near.y - S.pos.y) : ""}` : `out of sight, somewhere to the ${L.boat.shore}` };
   }
@@ -78,8 +78,9 @@ const Senses = (() => {
   }
   // Adds any new injury the telling left out, in the game's own words
   function complete(S, text, events) {
-    const HURT = /wrench|twist|sprain|bruis|cut|slic|gash|burn|sear|sting|blister|pull|strain|tear|tore|frost|numb|white|hurt|pain|throb|swell|swoll|ache|bleed|blood|scrap/i, PLACE = { knee: /knee/i, ankle: /ankle/i, ribs: /rib/i, hip: /hip\b/i, hand: /\b(?:hand|palm)/i, fingers: /finger|thumb|knuckle/i, back: /\b(?:your|lower) back\b/i };
-    const left = events.filter((e) => e.type === "injury" && !Object.entries(PLACE).some(([k, re]) => new RegExp("You have [^.]*\\b(?:" + k + "|" + (k === "back" ? "back muscle" : k) + ")\\b").test(e.text) && String(text).split(/(?<=[.!?])\s+/).some((x) => re.test(x) && HURT.test(x))));
+    const HURT = /wrench|twist|sprain|bruis|cut|slic|gash|burn|sear|sting|blister|pull|strain|tear|tore|frost|numb|white|feeling|hurt|pain|throb|swell|swoll|ache|bleed|blood|scrap/i, PLACE = { knee: /knee/i, ankle: /ankle/i, ribs: /rib/i, hip: /hip\b/i, hand: /\b(?:hand|palm)/i, fingers: /finger|thumb|knuckle/i, back: /\b(?:your|lower) back\b/i };
+    const said = String(text).split(/(?<=[.!?])\s+/), pairs = said.map((x, i) => x + " " + (said[i + 1] || "")); // the part and the harm can be a sentence apart: "your fingers go stiff. They're frost-nipped"
+    const left = events.filter((e) => e.type === "injury" && !Object.entries(PLACE).some(([k, re]) => new RegExp("You have [^.]*\\b(?:" + k + "|" + (k === "back" ? "back muscle" : k) + ")\\b").test(e.text) && pairs.some((x) => re.test(x) && HURT.test(x))));
     return left.length ? text.trim() + "\n\n" + left.map((e) => e.text).join(" ") : text;
   }
 
@@ -106,6 +107,7 @@ const Senses = (() => {
     const d = Math.floor(S.min / 1440), left = Engine.minutesToDark(S), water = Engine.creekDist(S);
     return {
       conscious: !S.out, time: { day: d + 1 - Math.floor(S.startMin / 1440), clock: Story.clock(S.min), hours_since_start: Math.round((S.min - S.startMin) / 60), part: w.phase, sunset_in_minutes: w.phase === "day" ? Math.round(left) : null },
+      player_is: S.boat?.afloat ? (S.boat.over ? `in the lake up to the neck, ${S.boat.left ? "swimming, with no boat" : "holding on to the swamped hull"}. Their body, clothes and hands are under water, not out in the air` : "sitting in the rowboat, out of the water") : "on land",
       weather: { temperature: w.temp, wind: w.wind + (w.gusty ? ", gusting" : ""), falling: w.falling, sky: w.sky, view: w.seeing, light: w.light, trend: w.change },
       place: { ground_cover: Engine.loc(S).cover_names?.[c.cover] || e.cv.name, slope: S.boat?.afloat ? "flat water" : grade > 0.45 ? "very steep" : grade > 0.22 ? "steep" : grade > 0.1 ? "sloping" : "gentle", snow: w.snow, downhill_is: S.boat?.afloat ? "none" : way(lo) || "clear from the slope", uphill_is: S.boat?.afloat ? "none" : way(hi) || "clear from the slope",
         creek: S.boat?.afloat ? "you are on the lake" : c.stream ? "a creek runs right here" : water < 250 && Engine.nearStream(S) ? "you can hear running water close by" : Engine.nearStream(S) ? "no running water, but a lake or pond is close by" : water < 350 ? "faint running water, some way off" : "no sound of water", landmark_here: lm && S.found[lm.id] ? lm.name + ". " + lm.note : null, trail_or_road_here: track },

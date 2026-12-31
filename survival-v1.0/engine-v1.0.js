@@ -70,7 +70,7 @@ const Engine = (() => {
 
   const trackName = (S, k, snowy) => (snowy && loc(S).track_names?.[k]) || R.TRACK[k][snowy ? "snowy" : "name"];
 
-  // ---- The boat, where a run starts in one. S.boat: { afloat, water: how full it is (0-1), over: swamped, with the player in the lake }
+  // ---- The boat, where a run starts in one. S.boat: { afloat, water: how full it is (0-1), over: swamped, with the player in the lake, left: they went over the side themselves and the boat is gone }
   const afloat = (S) => !!S.boat?.afloat, onLake = (S, p) => cellAt(S, p).cover === "o", boatHere = (S) => { const c = cellAt(S), b = S.boat; return !!b && !b.afloat && Math.max(Math.abs(b.r - c.r), Math.abs(b.c - c.c)) <= 1; };
   // How far the wind has blown over open water to get here, which sets how high the waves are. Off the map to the lake side, it's a long way
   function waves(S, e = env(S)) {
@@ -135,6 +135,7 @@ const Engine = (() => {
   function land(S, p, H, out, how = "plain") {
     const B = S.boat, L = loc(S), over = B.over; S.pos = p; const c = cellAt(S), surf = H * (c.stream ? 0.3 : 1); // a creek mouth is out of the waves
     Object.assign(B, { ice: null, afloat: false, over: false, water: 0, r: c.r, c: c.c, sighted: false });
+    if (B.left) B.r = B.c = -9; // it's out on the lake somewhere
     if (!S.sim) { S.fullPath.push([Math.round(p.x), Math.round(p.y)]); S.path.push([Math.round(p.x), Math.round(p.y)]); S.landed ??= S.min; }
     const deep = c.stream ? "knees" : "thighs"; let t = `You step over the side into slush and lake water up to your ${deep}, so cold it burns. You break through the shore ice step by step and stumble out onto the stones. You're ashore, with your boots full of water. The boat stays stuck in the slush.`;
     if (over) t = "Your feet hit stones. You fight through the slush, haul yourself over the shelf of shore ice and crawl out of the lake. You're ashore, soaked through.";
@@ -143,6 +144,7 @@ const Engine = (() => {
     else if (how === "careful") { S.wet = clamp(S.wet + 0.1, 0, 1); t = `You keep what clothing you can dry, then lower yourself into slush and lake water up to your ${deep}. The cold burns, then goes numb. You break through the shore ice step by step and stumble out onto the stones. You're ashore, with your dry things still dry. The boat stays stuck in the slush.`; }
     else S.wet = Math.max(clamp(S.wet + 0.2, 0, 1), c.stream ? 0.4 : 0.5);
     if (!over) legChill(S, how === "swim" ? 0.4 : S.wet >= 0.85 ? 1 : (how === "careful" ? 0.65 : 0.8) * (c.stream ? 0.75 : 1)); // knocked down costs the most, dry clothes and shallow water the least
+    S.dunk = over || how === "swim" || S.wet >= 0.85 ? S.wet : Math.max(S.dunk || 0, how === "careful" ? 0.35 : 0.5);
     out?.push({ type: "landfall", stop: true, text: t });
     const road = roadAt(S, c); if (road && !S.sim) { S.status = "reached"; out?.push({ type: "end", stop: true, text: arrived(S, road) }); }
   }
@@ -220,8 +222,10 @@ const Engine = (() => {
     out?.push({ type: "injury", text: `${how} You have ${w.name}${sev > 0.55 ? ", and it's bad" : sev < 0.25 ? ", but it's minor" : ""}.` });
   }
   // What went wrong, from what they were doing and the conditions right then
-  function cause(S, type, effect, slope = 0) {
+  function cause(S, type, effect, slope = 0, swept = false) {
     const e = env(S);
+    if (swept) return "The current throws you against a rock.";
+    if (type === "cold_hands" && afloat(S)) return "With your bare hands wet and out in the freezing wind, you lose the feeling in your fingers.";
     if (type === "cold_hands") return "Working bare-handed in the freezing air, you lose the feeling in your fingers.";
     if (type === "burn") return effect === "fire" ? "A flame catches your fingers as you work at the fire." : "You reach too close to the fire.";
     if (type === "strain" && effect === "row") return "An oar catches in a wave and wrenches you around.";
@@ -265,10 +269,12 @@ const Engine = (() => {
     const groundLoss = o.still ? (o.lying ? 1.7 : 0.8) * (33 - clamp(e.temp, -4, 14)) * (1 - cv.ground) : 0;
     const made = REST * mets, net = made * 0.92 + out * (solar + fire) - dry - wetLoss - out * groundLoss - chill;
     const gust = e.wind * e.cv.wind * (1 - cv.wind), colder = e.temp < 10 ? Math.max(0, e.temp - Weather.feels(e.temp, gust)) * out * (1 - 0.5 * shell) * (1 + S.wet) * (fire > 40 ? 0.4 : 1) : 0;
+    // S.dunk: how much of the wet is lake or creek water. Until it dries, walking can't bring them back to fully warm in cold air; a fire can
+    const soaked = bath ? 0 : R.SOAKED * Math.min(S.dunk || 0, S.wet) * clamp((10 - e.temp) / 10, 0, 1) * (fire > 40 ? 0.25 : 1);
     const sag = Math.min(R.WINDCHILL.most, R.WINDCHILL.sag * colder), bite = R.WINDCHILL.rate * colder * clamp((b.core - (37 - sag * R.WINDCHILL.deep)) / 0.3, 0, 1);
     let sweat = 0, shiver = 0, stored = 0;
     if (net >= 0) {
-      const need = ((37 - sag - b.core) * 67.5 * k) / h, warm = need > 0 ? Math.min(need, net, 130) : Math.max(need, -bite * 2); // in a cold wind, even hard work can't keep them fully warm
+      const need = ((37 - sag - soaked - b.core) * 67.5 * k) / h, warm = need > 0 ? Math.min(need, net, 130) : Math.max(need, -bite * 2); // in a cold wind, even hard work can't keep them fully warm
       let rest = net - Math.max(0, warm);
       rest -= Math.min(rest, Math.max(0, 0.8 * dry) + 45); // open a zipper, take off a hat
       const evap = Math.min(rest, 620 * (1 - 0.45 * clamp((e.rh - 40) / 60, 0, 1)) * (b.water / b.mass > 0.04 ? 0.7 : 1));
@@ -290,6 +296,7 @@ const Engine = (() => {
     const brush = !o.still && e.ground > 0.05 ? 0.05 * (1 - 0.6 * shell) : 0;
     const drying = (0.03 + 0.05 * (1 - e.rh / 100) + 0.008 * wind + (fire ? 0.3 * st.fire : 0) + (made > 200 ? 0.03 : 0)) * (hit > 0.05 ? 0.4 : 1) * (e.temp < 0 && !fire ? 0.5 : 1);
     S.wet = bath ? Math.max(S.wet, bath.wet) : clamp(S.wet + (hit + brush + sweat * 0.35 - drying) * h, 0, 1);
+    S.dunk = bath ? Math.max(S.dunk || 0, bath.wet) : Math.min(S.dunk || 0, S.wet);
     return { sweat, shiver: shiver / REST, net, warmEnough: net > -40 * k, lost: { wet: wetLoss + dry * 0.5 * S.wet, ground: groundLoss * out, wind: dry * clamp(0.13 * wind, 0, 0.6) + bite * 2, air: dry * (1 - clamp(0.13 * wind, 0, 0.6)) * 0.45 } };
   }
 
@@ -336,8 +343,8 @@ const Engine = (() => {
     if (b.sickAt && S.min >= b.sickAt && !b.sick) { b.sick = true; out?.push({ type: "sick", text: "Your stomach cramps hard. The untreated water has caught up with you." }); }
     if (e.kind === "snow" && !S.sim) S.snow += (e.precip * 0.01) * h; // about 1 cm of snow per mm of water
     else if (e.temp > 2 && !S.sim) S.snow = Math.max(0, S.snow - (0.0006 * (e.temp - 2) + 0.0008 * e.precip) * h);
-    // Frost-nip: NWS puts exposed-skin frostbite within 30 minutes near a wind chill of -28 °C
-    if (Weather.feels(e.temp, e.wind * e.cv.wind * (a.still ? 1 - cover(S).wind : 1)) < -27 && rnd(S) < 0.12 * h && !b.injuries.some((w) => w.type === "cold_hands")) hurt(S, "cold_hands", 0.3, out, "The wind is so bitterly cold that your fingers go white and numb.");
+    // Frost-nip: NWS puts exposed-skin frostbite within 30 minutes near a wind chill of -28 °C. Not under water, which is never cold enough to freeze skin
+    if (a.water !== "in_it" && Weather.feels(e.temp, e.wind * e.cv.wind * (a.still ? 1 - cover(S).wind : 1)) < -27 && rnd(S) < 0.12 * h && !b.injuries.some((w) => w.type === "cold_hands")) hurt(S, "cold_hands", 0.3, out, "The wind is so bitterly cold that your fingers go white and numb.");
     for (const k in S.sites) {
       const s = S.sites[k];
       if (s.fire > 0) {
@@ -532,7 +539,7 @@ const Engine = (() => {
     if (S.boat && !on) { const dry = (x, y) => [0.34, 0.67, 1].every((k) => !onLake(S, { x: S.pos.x + (x - S.pos.x) * k, y: S.pos.y + (y - S.pos.y) * k })); if (!dry(nx, ny)) { if (Math.abs(dx) > 0.35 && dry(nx, S.pos.y)) ny = S.pos.y; else if (Math.abs(dy) > 0.35 && dry(S.pos.x, ny)) nx = S.pos.x; else return S.sim ? { speed } : { blocked: "You come to the edge of the lake. Gray waves break over the ice, and there's no going farther this way." }; } }
     const slip = () => {
       const mind = scores(S).mind, fall = (0.0014 + Math.max(0, Math.abs(slope) - 0.25) * 0.05) * (1 + 3 * (1 - light)) * (1 + S.body.fatigue / 60) * (1.6 - mind / 160) * pace * (e.kind === "none" ? 1 : 1.3) * (on ? 0.55 : 1) * (mins / 10);
-      if (rnd(S) < fall) hurt(S, "fall", 0.1 + rnd(S) ** 2.5 * 0.6, out, cause(S, "fall", "move", slope));
+      if (rnd(S) < fall) hurt(S, "fall", 0.1 + rnd(S) ** 2.5 * 0.6, out, cause(S, "fall", "move", slope, a.water === "in_it" && nearStream(S)));
     };
     if (S.sim) { S.simDist = (S.simDist || 0) + go * light; S.simBlind = (S.simBlind || 0) + (mins / 60) * Math.max(0, 1 - 2 * Math.max(e.light, best(S, "light"))); slip(); return { speed }; } // judging: distance and risk count, hidden ground doesn't. In the dark you'd walk past a road or landmark
     if (nx < 0 || ny < 0 || nx > W || ny > W) {
@@ -619,10 +626,11 @@ const Engine = (() => {
   function cannot(S, a) {
     const st = site(S), wood = available(S, "dead_wood");
     if (["row", "bail"].includes(a.effect) && !S.boat) return "You have no boat.";
-    if (a.effect === "row" && !afloat(S) && !boatHere(S)) return "The boat isn't here. You left it on the shore.";
+    if (a.effect === "row" && !afloat(S) && !boatHere(S)) return S.boat.left ? "The boat is gone. It blew away across the lake." : "The boat isn't here. You left it on the shore.";
+    if (a.effect === "bail" && S.boat.left) return "The boat is gone. The wind took it faster than you could swim.";
     if (a.effect === "bail" && !afloat(S)) return "The boat is up on the shore, and there's nothing to bail.";
     if (afloat(S) && !ABOARD.has(a.effect)) return "You can't do that out here in the boat.";
-    if (afloat(S) && S.boat.over && !["row", "bail", "wait", "signal_sound", "other"].includes(a.effect)) return "You're in the water, holding on to the hull. There's no way to do that.";
+    if (afloat(S) && S.boat.over && !["row", "bail", "wait", "signal_sound", "other"].includes(a.effect)) return S.boat.left ? "You're swimming in the lake. There's no way to do that." : "You're in the water, holding on to the hull. There's no way to do that.";
     if (a.effect === "bail" && !S.boat.over && S.boat.water < 0.03) return "The boat is about as dry as it's going to get.";
     if (a.until === "daylight" && env(S).phase === "day" && S.min % 1440 < 660) return "It's already light."; // just after dawn they mean this morning, not tomorrow
     if (a.until === "dark" && env(S).phase !== "day") return "It's already dark.";
@@ -669,9 +677,13 @@ const Engine = (() => {
     const still = STILL.has(a.effect), sleep = a.effect === "sleep", b0 = Object.fromEntries(Object.entries(m0).map(([k, v]) => [k, R.band(v)])), e0 = env(S);
     const how = { mets: a.mets, still, sleep, lying: sleep || a.effect === "rest", away: a.effect === "move", letBurn: a.until === "fire_low" }, core0 = S.body.core;
     const rowed0 = { ...S.pos };
-    const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, navQ: S.navUntil > S.min ? S.navQ : 0 };
+    const mv = { direction: a.direction === "none" ? "wander" : a.direction, target: a.target, pace: a.pace, water: a.water, navQ: S.navUntil > S.min ? S.navQ : 0 };
     if (a.effect === "row" && !afloat(S)) { // pushing off again
-      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = Math.max(clamp(S.wet + 0.15, 0, 1), 0.4); legChill(S, 0.7); out.push({ type: "launch", text: "You wade back out through the slush, rock the boat loose and scramble in, soaked to the thighs." }); }
+      const L = loc(S), q = neighbors(S, S.boat.r, S.boat.c).filter((n) => L.cover[n.r][n.c] === "o").sort((x, y) => x.d - y.d)[0]; if (q) { S.pos = center(S, q.r, q.c); Object.assign(S.boat, { afloat: true, water: 0.1, over: false, sighted: true }); S.wet = Math.max(clamp(S.wet + 0.15, 0, 1), 0.4); S.dunk = Math.max(S.dunk || 0, 0.4); legChill(S, 0.7); out.push({ type: "launch", text: "You wade back out through the slush, rock the boat loose and scramble in, soaked to the thighs." }); }
+    }
+    if (a.water === "in_it" && afloat(S) && !S.boat.over && !(S.boat.ice && a.effect === "row")) { // over the side by choice, out on the lake
+      Object.assign(S.boat, { over: true, left: true, ice: null, water: 1 }); S.wet = 1;
+      out.push({ type: "soak", min: S.min, text: "You go over the side into the lake, up to your neck. The cold knocks the breath out of you and soaks you to the skin. Behind you, the wind carries the empty boat away." });
     }
     while (res.actual < need) {
       const dt = Math.min(STEP, need - res.actual), mark = out.length, way = [{ ...S.pos }], felt = [{ ...S.believed }], n0 = [S.fullPath?.length || 0, S.trail.length];
@@ -690,8 +702,9 @@ const Engine = (() => {
       if (a.effect === "row") { how.row = rowAngle(S, mv, e); how.pace = a.pace; const H = waves(S, e); how.mets = Math.min(10, R.BOAT.mets[a.pace] + 0.5 * Math.min(H, 3) + S.boat.water); how.strain = S.boat.over ? 1 : R.BOAT.strain + R.BOAT.rough * Math.min(H, 3); } // waves and water in the boat make every stroke harder
       if (a.effect === "bail" && !S.boat.over) { how.row = undefined; S.boat.water = Math.max(0, S.boat.water - (has(S, "bailer") ? 0.35 : 0.15) * (dt / 10) * (1 - S.body.fatigue * 0.004)); }
       const out0 = afloat(S), over0 = S.boat?.over;
+      if (out0 && over0) { res.water = "in_it"; res.lake = true; } // swimming, or holding on to a swamped hull
       how.water = a.water && !out0 && nearStream(S) ? a.water : ""; // only where there is water to be in
-      if (how.wade) { how.water = res.water = how.wade === "swim" ? "in_it" : "shore"; how.row = undefined; how.mets = 5; how.strain = 1; }
+      if (how.wade) { how.water = res.water = how.wade === "swim" ? "in_it" : "shore"; res.lake = true; how.row = undefined; how.mets = 5; how.strain = 1; }
       if (how.water === "in_it") how.mets = Math.min(how.mets, 2.5); // the current does the work, so there's little heat from effort
       if (how.water && !res.water) { const T = waterTemp(e), icy = T < 6 ? "icy" : T < 11 ? "very cold" : "cold"; res.water = how.water; out.push({ type: "soak", text: how.water === "in_it" ? `You're in the water, and it's ${icy}. It takes your breath away and soaks you to the skin.` : `The water is ${icy}. It fills your boots and soaks your legs.` }); }
       const t = tick(S, dt, how, out);
@@ -713,7 +726,7 @@ const Engine = (() => {
       const warned = (S.warned ??= {}), fresh = (k, level) => { const w = warned[k]; if (w && w.level >= level && S.min - w.min < 240) return false; warned[k] = { level, min: S.min }; return true; };
       if (S.body.core > 36.3 && warned.chill) delete warned.chill;
       if (!why && left >= 15) {
-        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { b0[k] = R.band(s[k]); if (!fresh(k, b0[k])) continue; why = k !== "core" || S.body.core > 37 ? "condition_" + k : how.water ? "cold_water" : sleep ? "woke_cold" : "got_colder"; break; }
+        for (const k of ["core", "water", "fatigue", "injury", "mind"]) if (R.band(s[k]) > b0[k] && R.band(s[k]) >= 2 && !(sleep && k !== "core")) { b0[k] = R.band(s[k]); if (!fresh(k, b0[k])) continue; why = k !== "core" || S.body.core > 37 ? "condition_" + k : afloat(S) && S.boat.over ? "cold_swim" : how.water ? "cold_water" : sleep ? "woke_cold" : "got_colder"; break; }
         if (why === "condition_injury") { // say which one, and why it's worse
           const b = S.body, bled = b.injuries.filter((w) => w.bleed > 0).sort((x, y) => y.bleed - x.bleed)[0], w = R.score("blood", b.blood) <= s.injury && bled || b.injuries.slice().sort((x, y) => y.sev - x.sev)[0], it = w.name.replace(/^an? /, "");
           out.push({ type: "worse", text: w === bled ? `You've lost a lot of blood from the ${it}.` : `The ${it} from earlier ${/ribs|fingers/.test(it) ? "are" : "is"} getting worse with all this moving around.` });
@@ -748,10 +761,11 @@ const Engine = (() => {
     }
     if (["other", "signal", "scout", "navigate"].includes(a.effect) && a.items.includes("matches")) strike(S, out); // struck for light, warmth or to be seen
     const base = { cut: 0.05, fall: 0.05, burn: 0.04, smoke: 0.08, soaking: 0.12, strain: 0.04, cold_hands: 0.05 };
-    for (const h of a.hazards) if (couldHappen(S, h, a.effect) && rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
+    const under = res.water === "in_it" || (afloat(S) && S.boat.over); // with hands and body under water, nothing from the air, tools or footing can hurt them. A creek can still throw them on the rocks
+    for (const h of a.hazards) if (!(under && (h !== "fall" || res.lake || afloat(S))) && couldHappen(S, h, a.effect) && rnd(S) < base[h] * (1.5 - a.quality * 0.2) * (1.6 - scores(S).mind / 160)) {
       if (h === "soaking") { S.wet = clamp(S.wet + 0.35, 0, 1); out.push({ type: "wet", text: nearStream(S) ? "You lose your footing at the water's edge and end up soaked." : "Kneeling and crawling in the wet, you soak through your clothes." }); }
       else if (h === "smoke") out.push({ type: "smoke", text: "Smoke stings your eyes and sets you coughing." });
-      else hurt(S, h, 0.1 + rnd(S) ** 2 * 0.45, out, cause(S, h, a.effect));
+      else hurt(S, h, 0.1 + rnd(S) ** 2 * 0.45, out, cause(S, h, a.effect, 0, under));
     }
     return res;
   }
@@ -792,7 +806,7 @@ const Engine = (() => {
     if (["row", "bail"].includes(a.effect) && res.status !== "blocked" && !S.sim) {
       const B = S.boat, full = B.water < 0.08 ? "nearly dry" : B.water < 0.35 ? "wet in the bottom, but riding well" : B.water < 0.65 ? "about a third full of water" : "more than half full of water";
       if (a.effect === "bail" && B.afloat && B.over) { const p = clamp(0.5 - 0.15 * waves(S, e), 0.12, 0.5) * hands; if (roll < p) { B.over = false; B.water = 0.7; return say(true, "You get the hull upright, heave yourself in over the end, and lie there in the water with it still afloat."); } return say(false, "You heave at the hull, but it rolls and won't come up."); }
-      return say(a.effect === "bail" || !B.over, B.over ? "" : B.afloat ? `The boat is ${full}.` : "");
+      return say(a.effect === "bail" || !B.over || !!res.lake, B.over ? "" : B.afloat ? `The boat is ${full}.` : "");
     }
     switch (["fire", "feed_fire"].includes(a.effect) && coals(S) ? "revive_fire" : a.effect) {
       case "revive_fire": { // blowing coals back to life takes tinder and wood, and never a match

@@ -49,6 +49,7 @@ const CASES = [
   ["rows for the beach", "row hard for the nearest beach", (r) => acts("row")(r) && first(r).direction === "to_shore" && first(r).pace === "fast", [], "", [], "boat"], ["rows for the creek", "row for the mouth of Sandy Creek for an hour", (r) => acts("row")(r) && first(r).direction === "to_landmark" && first(r).target === "harbor", [], "", [], "boat"],
   ["bails", "scoop the water out with the bucket", acts("bail"), [], "", [], "boat"], ["bails, then rows", "bail for ten minutes then row south", (r) => { const e = eff(r); return e[0] === "bail" && e[1] === "row" && r.actions[1].direction === "south"; }, [], "", [], "boat"],
   ["just steps in", "climb out and wade to the beach", (r) => acts("row")(r) && first(r).direction === "to_shore" && first(r).in_water === "wading" && first(r).quality <= 2, [], "", [], "ice"], ["keeps dry", "take off my boots, socks and pants, hold them over my head and wade to shore", (r) => acts("row")(r) && r.actions.some((a) => a.in_water === "wading" && a.quality >= 3), [], "", [], "ice"],
+  ["jumps overboard", "I jump out of the boat and swim south", (r) => acts("row")(r) && first(r).in_water === "in_it" && !r.actions.some((a) => a.hazards.includes("cold_hands")), [], "", [], "boat"],
   ["rows at the ice", "row harder for the beach", (r) => acts("row")(r) && first(r).in_water === "none", [], "", [], "ice"],
   ["looks for a house", "walk along the buried road looking for a farmhouse with its lights on", acts("move", "scout"), [], "", [], "road"],
   // Can't be done

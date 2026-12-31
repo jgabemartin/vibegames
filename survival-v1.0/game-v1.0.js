@@ -150,6 +150,7 @@
     const st = Engine.site(S), o = [], add = (label, a, why) => o.push([label, { label, quality: 2, ...a }, why]), night = Engine.env(S).phase === "night", ign = Engine.flame(S), left = Engine.matches(S), laid = Engine.laid(S);
     if (S.boat?.afloat) {
       const B = S.boat, id = Engine.loc(S).boat.harbor;
+      if (B.left) { add("Swim for shore", { effect: "row", direction: "to_shore", minutes: 20 }); add("Float and rest", { effect: "wait", minutes: 5 }); return o; }
       if (B.over) { add("Try to right the boat", { effect: "bail", minutes: 10 }); add("Kick for shore with the hull", { effect: "row", direction: "to_shore", minutes: 20 }); add("Hold on and rest", { effect: "wait", minutes: 5 }); return o; }
       if (B.ice) { add("Step into the water and wade ashore", { effect: "row", direction: "to_shore", in_water: "wading", quality: 1, minutes: 10 }); add("Take off your boots, socks and pants, then wade ashore", { effect: "row", direction: "to_shore", in_water: "wading", quality: 3, minutes: 10 }); }
       else add("Row for the nearest shore", { effect: "row", direction: "to_shore", minutes: 40 }); add("Row for the mouth of Sandy Creek", { effect: "row", direction: "to_landmark", target: id, minutes: 40 });
