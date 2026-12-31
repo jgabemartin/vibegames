@@ -18,7 +18,7 @@ const Story = (() => {
     { id: "tree", name: "a trip to cut a Christmas tree", clo: 1.9, shell: 0.5, area: "pnw", months: [11, 12], open: true, always: ["hand_saw", "rope"], maybe: ["lighter", "bright_vest", "headlamp", "tow_strap"] },
     { id: "duck", name: "a duck hunt", clo: 2.4, shell: 0.75, boat: true, months: [11, 12, 1], always: ["duck_call"], maybe: ["lighter", "headlamp", "rope", "flare"] },
     { id: "trout", name: "a brown trout fishing trip", clo: 2.2, shell: 0.7, boat: true, always: ["fishing_line"], maybe: ["lighter", "headlamp", "rope", "metal_bottle"] },
-    { id: "ferry", name: "a trip to row a friend's boat back to its winter berth", clo: 2.1, shell: 0.65, boat: true, always: ["rope"], maybe: ["headlamp", "flare", "garbage_bag", "bandana"] },
+    { id: "ferry", name: "a trip to row an old boat back to its winter berth", clo: 2.1, shell: 0.65, boat: true, always: ["rope"], maybe: ["headlamp", "flare", "garbage_bag", "bandana"] },
     { id: "ice", name: "a trip to photograph the lake ice", clo: 2.1, shell: 0.65, boat: true, always: ["camera"], maybe: ["headlamp", "garbage_bag", "spare_socks", "lighter"] },
     { id: "seabird", name: "a trip to count winter ducks and gulls", clo: 2.1, shell: 0.65, boat: true, always: ["binoculars"], maybe: ["headlamp", "spare_socks", "garbage_bag", "flare"] },
     { id: "photo", name: "a photography outing", clo: 1.8, shell: 0.5, always: ["camera"], maybe: ["headlamp", "garbage_bag", "spare_socks", "sit_pad", "lighter"] },
@@ -52,9 +52,10 @@ const Story = (() => {
   };
   const PHONE = ["left in the car", "dead, because the cold drained the battery", "showing no service, then dead within the hour", "lost somewhere on the way down"];
   // The same, for a run that starts on the water
-  const WHO_BOAT = { ...WHO, partner: "A friend was watching for them from the beach, and will have noticed by now that they aren't back." };
+  // Nobody is ashore, nobody is waiting to hear from them, and the blizzard rules out any rescue: the way out is on foot
+  const WHO_BOAT = "They came alone. Nobody is waiting for them on shore, and nobody is expecting a call. The blizzard has stopped all rescue on the water, on the roads and in the air, so nobody is coming. The only way to survive is to get ashore and hike to safety.";
   const PHONE_BOAT = ["left in the car", "dead, because the cold drained the battery", "soaked by spray, and dead", "dropped over the side"];
-  const who = (S) => (S.boat ? WHO_BOAT : WHO)[S.origin.who];
+  const who = (S) => (S.boat ? WHO_BOAT : WHO[S.origin.who]);
   const ALWAYS = ["water_bottle", "compass", "matches", "swiss_knife"]; // in every backpack
 
   function origin(r, w, player, difficulty, L = LOCATIONS.rainier, spot = {}, past = {}) {
@@ -64,7 +65,7 @@ const Story = (() => {
     const snow = mean > 6 ? 0 : +((L.startSnow[month] || 0) * (0.75 + r() * 0.5)).toFixed(2);
     const suits = ACTIVITIES.filter((a) => !a.boat === !L.boat && (!a.open || spot.sled) && (a.id !== "hunt" || !spot.park) && (!a.area || a.area === L.area) && snow >= (a.minSnow || 0) && snow <= (a.maxSnow ?? 9) && (!a.months || a.months.includes(month)));
     const actId = fresh("activity", suits.flatMap((a) => (a.open ? [a.id, a.id, a.id] : [a.id]))), act = ACTIVITIES.find((a) => a.id === actId); // rides fit few places, so they're likelier there
-    const who = pick(L.boat ? { easy: ["partner", "tonight"], normal: ["partner", "tonight", "tonight", "nobody"], hard: ["tonight", "nobody"] }[difficulty] : { easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty]);
+    const who = pick(L.boat ? ["nobody"] : { easy: ["partner", "tonight", "tonight"], normal: ["partner", "tonight", "tonight", "two_days", "nobody"], hard: ["tonight", "two_days", "two_days", "nobody", "nobody"] }[difficulty]);
     const morning = (k) => w[k].slice(7, 14).reduce((m, x) => m + x, 0), wx = { clouds: morning("cloud") / 7 > 80, snow: morning("snow") > 0.3 };
     const how = fresh("how", Object.keys(LOST).filter((k) => { const x = LOST[k]; return !x.boat === !L.boat && (x.only ? x.only.includes(act.id) : !RIDES.includes(act.id)) && (!x.group || who === "partner") && (!x.wx || wx[x.wx]) && snow >= (x.snow || 0); }).flatMap((k) => (LOST[k].wx ? [k, k] : [k])));
     const items = new Map(ALWAYS.map((i) => [i, 1])), snacks = ["granola_bar", "trail_mix", "jerky", "sandwich", "candy"];
@@ -75,7 +76,7 @@ const Story = (() => {
     const wild = act.maybe.concat("lighter", "foil_blanket", "whistle"), n = { easy: 2, normal: 1 + Math.floor(r() * 2), hard: Math.floor(r() * 2) }[difficulty];
     for (let i = 0; i < n * 3 && [...items.keys()].filter((k) => wild.includes(k)).length < n; i++) items.set(pick(wild), 1);
     const o = {
-      activity: act.id, activityName: L.names?.[act.id] || (snow > 0.05 && act.snowy) || act.name, how, who, why: fresh("why", L.boat ? WHY_GO.filter((x) => !/wood/.test(x)) : WHY_GO), angle: fresh("angle", L.boat ? ANGLES.filter((x) => !/trailhead|tracks/.test(x)) : ANGLES), phone: pick(L.boat ? PHONE_BOAT : PHONE), snow,
+      activity: act.id, activityName: L.names?.[act.id] || (snow > 0.05 && act.snowy) || act.name, how, who, why: fresh("why", L.boat ? WHY_GO.filter((x) => !/wood|friend/.test(x)) : WHY_GO), angle: fresh("angle", L.boat ? ANGLES.filter((x) => !/trailhead|tracks|someone|supposed to be back/.test(x)) : ANGLES), phone: pick(L.boat ? PHONE_BOAT : PHONE), snow,
       clo: act.clo + { easy: 0.3, normal: 0.1, hard: -0.1 }[difficulty] + (mean < 2 ? 0.2 : mean > 10 ? -0.6 : 0), shell: act.shell,
       items: [...items], water: +(({ easy: 0.8, normal: 0.55, hard: 0.3 }[difficulty] + r() * 0.2).toFixed(2)), bright: items.has("bright_vest"),
     };
@@ -132,12 +133,12 @@ const Story = (() => {
     const o = S.origin, L = spot(S), n = S.player.name ? S.player.name + ", you" : "You";
     return `${n} left ${L.town}, ${L.state}, this morning on ${o.activityName}. ${o.why ? cap(you(o.why)) + ". " : ""}${L.about}\n\n` +
       `Somewhere along the way you ${lost(o)}. Now it's ${clock(S.min)}, ${S.boat ? `and you're ${L.where}. There's nothing to see but gray water and flying snow` : `and you're lost ${L.where}. Nothing around you looks familiar`}.\n\n` +
-      `Your phone was no help: ${o.phone}. ${who(S).replace(/watching for them/, "watching for you").replace(/they aren't/, "you aren't").replace(/They were/, "You were").replace(/they're/g, "you're").replace(/They told/, "You told").replace(/they'd/, "you'd").replace(/expecting them/, "expecting you").replace(/They didn't/, "You didn't").replace(/they were/, "you were")} ${forecast(S.w, S.startMin)}\n\n${facts(S)}`;
+      `Your phone was no help: ${o.phone}. ${who(S).replace(/They came/, "You came").replace(/waiting for them/, "waiting for you").replace(/They were/, "You were").replace(/they're/g, "you're").replace(/They told/, "You told").replace(/they'd/, "you'd").replace(/expecting them/, "expecting you").replace(/They didn't/, "You didn't").replace(/they were/, "you were")} ${forecast(S.w, S.startMin)}\n\n${facts(S)}`;
   }
 
   // The first thing to settle, asked at the start of every run. It names what matters and leaves the weighing to the player
   const FIRST = "First decision: stay put and wait to be found, or hike out? Think about who will miss you and when, how much daylight is left, the weather, and how far that road might be. You can change your mind later.";
-  const FIRST_BOAT = "First decision: keep rowing for the shelter of the creek, or go ashore at the nearest beach? Think about the wind and waves, how far each one is, how cold and wet you'll be when you land, and what's waiting on shore. You can change your mind later.";
+  const FIRST_BOAT = "No rescue can reach you in this blizzard. Your only way out is to get ashore and hike to safety. First decision: keep rowing for the shelter of the creek, or go ashore at the nearest beach? Think about the wind and waves, how far each one is, how cold and wet you'll be when you land, and the hike that comes after. You can change your mind later.";
   const PLANS_BOAT = { row: ["Keep rowing", "You'll keep rowing for the creek. What do you do first?"], shore: ["Go ashore", "You'll make for the nearest beach. What do you do first?"] };
   const first = (S) => (S.boat ? FIRST_BOAT : FIRST), plans = (S) => (S.boat ? PLANS_BOAT : PLANS);
   const PLANS = { stay: ["Stay and wait", "You'll stay and make yourself easy to find. What do you do first?"], go: ["Hike out", "You'll hike out. What do you do first?"] };
