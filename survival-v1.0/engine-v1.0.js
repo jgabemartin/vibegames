@@ -994,7 +994,7 @@ const Engine = (() => {
       snow: origin.snow, pos: { x: 0, y: 0 }, believed: { x: 0, y: 0 }, err: 350, heading: 0, navQ: 0, navUntil: 0, sites: {}, progress: {}, seen: {}, seenTrue: {}, found: {}, tracks: {}, along: null, path: [], trail: [], walked: 0,
       drank: 0, rawDrunk: 0, lit: 0, built: 0, signals: 0, log: [], decisions: [], tech: {} };
     const p = center(S, startCell.r, startCell.c);
-    S.pos = { x: p.x + (rnd(S) - 0.5) * 180, y: p.y + (rnd(S) - 0.5) * 180 };
+    S.pos = startCell.x !== undefined ? { x: startCell.x, y: startCell.y } : { x: p.x + (rnd(S) - 0.5) * 180, y: p.y + (rnd(S) - 0.5) * 180 };
     S.believed = { ...S.pos };
     S.path = [[Math.round(S.pos.x), Math.round(S.pos.y)]]; S.trail = [[...S.path[0]]];
     S.wet = origin.wet || 0;

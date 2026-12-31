@@ -69,19 +69,24 @@ const Land = (() => {
   }
   // A starting point somewhere new: in the woods, off any trail, a hard but possible distance from a plowed road
   const FAR = { easy: [2200, 4500], normal: [3200, 6500], hard: [4500, 8500] }; // meters in a straight line, tuning
-  // Out on the lake: open water off the park, with the shore and the nearest sheltered creek given as directions
-  const FROM = { easy: [600, 1100], normal: [900, 1600], hard: [1400, 2300] }; // meters to the nearest shore, tuning
   const side = (dx, dy) => NAMES[Math.round(((Math.atan2(dx, -dy) * 180) / Math.PI + 360) / 45) % 8], miles = (m) => { const h = Math.max(1, Math.round(m / 804.7)); return h === 1 ? "half a mile" : h === 2 ? "1 mile" : h % 2 ? `${(h - 1) / 2}\u00bd miles` : `${h / 2} miles`; };
-  // against: how hard the wind blows off the land, m/s. Rowing into a gale is slow, so those runs start closer in
-  function afloat(L, r, difficulty, avoid, against) {
-    const B = L.boat, ease = 1 - Math.max(0, Math.min(0.5, (against - 6) / 12)), lo = Math.max(540, FROM[difficulty][0] * ease), hi = Math.max(900, FROM[difficulty][1] * ease), land = [], can = []; for (let a = 0; a < L.n; a++) for (let b = 0; b < L.n; b++) if (L.cover[a][b] === "b") land.push([a, b]);
-    for (let a = 0; a < L.n; a++) for (let b = B.cols[0]; b <= B.cols[1]; b++) { if (L.cover[a][b] !== "o") continue; const d = land.reduce((m, [y, x]) => Math.min(m, Math.hypot(y - a, x - b)), 1e9) * L.cell; if (d >= lo && d <= hi) can.push({ r: a, c: b, d }); }
-    const far = can.filter((s) => !avoid.some(([y, x]) => Math.hypot(y - s.r, x - s.c) * L.cell < 1000)), pool = far.length ? far : can, s = pool[Math.floor(r() * pool.length)], h = L.landmarks.find((l) => l.id === B.harbor), dx = h.c - s.c, dy = h.r - s.r;
-    const v = L.landmarks.find((l) => l.id === L.station), way = (d, plus, minus) => `${miles(Math.abs(d) * L.cell)} ${d > 0 ? plus : minus}`;
-    return { r: s.r, c: s.c, go: B.shore, hints: [`Shore is to the ${B.shore}, about ${miles(s.d)} away when you last saw it. The storm has buried every road and knocked out the power. The farms are dark and empty, and nobody can come looking for you. To be rescued, you have to walk to the village of Hamlin, where the fire station is open. It's inland, about ${way(v.r - s.r, "south", "north")} and ${way(v.c - s.c, "east", "west")} of you, and Lake Road runs into it. The mouth of Sandy Creek, where the water is sheltered, is to the ${side(dx, dy)}, about ${miles(Math.hypot(dx, dy) * L.cell)} away, and closer to the village.`] };
+  // Out on the lake: any point in the starting zone, with the shore, the village and the nearest sheltered creek given as directions
+  function afloat(L, r, avoid) {
+    const { x: [x0, x1], off: [lo, hi] } = L.boat.zone, mid = (l) => ({ x: (l.c + 0.5) * L.cell, y: (l.r + 0.5) * L.cell }), far = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), beach = [];
+    for (let a = 0; a < L.n; a++) for (let b = 0; b < L.n; b++) if (L.cover[a][b] === "b") beach.push(mid({ r: a, c: b }));
+    const last = avoid.slice(0, 3).map(([a, b]) => mid({ r: a, c: b })); // the zone is small, so it only steers clear of the last 3 starts
+    let s = null;
+    for (let t = 0; t < 4000; t++) {
+      const p = { x: x0 + r() * (x1 - x0), y: r() * L.n * L.cell }; if (L.cover[Math.floor(p.y / L.cell)][Math.floor(p.x / L.cell)] !== "o") continue;
+      const d = beach.reduce((m, q) => Math.min(m, far(p, q)), 1e9) - L.cell / 2; if (d < lo || d > hi) continue; // measured the way the engine does
+      s = { ...p, d }; if (!last.some((q) => far(p, q) < 1000)) break;
+    }
+    const h = mid(L.landmarks.find((l) => l.id === L.boat.harbor)), v = mid(L.landmarks.find((l) => l.id === L.station)), dx = v.x - s.x, shore = beach.reduce((m, q) => (far(s, q) < far(s, m) ? q : m));
+    const where = `about ${miles(v.y - s.y)} south${Math.abs(dx) < 400 ? "" : ` and ${miles(Math.abs(dx))} ${dx > 0 ? "east" : "west"}`} of you`, closer = far(h, v) < far(shore, v) - 400 ? ", and closer to the village" : "";
+    return { r: Math.floor(s.y / L.cell), c: Math.floor(s.x / L.cell), x: s.x, y: s.y, go: L.boat.shore, hints: [`Shore is to the ${L.boat.shore}, about ${miles(s.d)} away when you last saw it. The storm has buried every road and knocked out the power. The farms are dark and empty, and nobody can come looking for you. To be rescued, you have to walk to the village of Hamlin, where the fire station is open. It's inland, ${where}, and Lake Road runs into it. The mouth of Sandy Creek, where the water is sheltered, is to the ${side(h.x - s.x, h.y - s.y)}, about ${miles(far(s, h))} away${closer}.`] };
   }
-  function start(L, r, difficulty, avoid = [], against = 0) {
-    if (L.boat) return afloat(L, r, difficulty, avoid, against);
+  function start(L, r, difficulty, avoid = []) {
+    if (L.boat) return afloat(L, r, avoid);
     const on = new Set(L.tracks.flatMap((x) => x.slice(0, 2))), k = L.far || 1, [lo, hi] = L.start?.[difficulty] || FAR[difficulty].map((x) => x * k), roads = L.roads.flatMap((w) => w.cells), plowed = new Set(roads.map(([a, b]) => a * L.n + b));
     const near = (a, b) => roads.reduce((m, [y, x]) => Math.min(m, Math.hypot(y - a, x - b)), 1e9) * L.cell;
     let spare = null;

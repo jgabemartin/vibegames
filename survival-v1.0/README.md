@@ -44,7 +44,7 @@ The first screen introduces the game. Click **Get Started** to choose a location
 3. **Read your story.** It has the screen to itself: where you were going, how you got lost and who will miss you, then a list of what's in your pack and the **KEY INFORMATION**: which way help lies.
 4. **Click Continue and decide.** Play begins with your first choice: stay and wait, or hike out. On the lake it's keep rowing, or go ashore.
 
-In the first two areas, your story is set in a real place: a peak, river, wilderness or mountain range in the Cascades of Washington or the Adirondacks of New York. There are 26 in each area, and a place won't come up again for at least 19 runs there. The lake always starts off Hamlin Beach State Park, New York, but how far out you are, the storm, your pack and how you got there change.
+In the first two areas, your story is set in a real place: a peak, river, wilderness or mountain range in the Cascades of Washington or the Adirondacks of New York. There are 26 in each area, and a place won't come up again for at least 19 runs there. The lake always starts off the shore near Hamlin Beach State Park, New York, but where you are on the water, the storm, your pack and how you got there change.
 
 You play on real terrain from the same range, not a map of the exact place named. There are five pieces of it:
 
@@ -63,7 +63,7 @@ The recent weather is for the place named in your story. Weather saved with the 
 - You always start healthy, fed, rested, dry and unhurt. If you get hurt during a run, the game says what caused it at that moment, and Claude's telling is checked for injuries you don't have.
 - The trip changes: hiking, snowshoeing, cross-country skiing, snowmobiling, mountain biking, ice fishing, birdwatching and more, to suit the place, season and snow. So does how you got lost, and why you went. The game remembers your last few stories and avoids repeating them.
 - Clouds or a snow squall can be the cause only if that morning's real weather had them.
-- You start somewhere new each time, off any trail and a hard walk from a plowed road. The game remembers your last 12 starts on each piece of terrain and keeps at least 1 km (0.6 miles) away from them when it can.
+- You start somewhere new each time, off any trail and a hard walk from a plowed road. The game remembers your last 12 starts on each piece of terrain and keeps at least 1 km (0.6 miles) away from them when it can. On the lake, it does this for your last 3.
 - The land changes too: clearings, blowdown, thick and open forest, washed-out stretches of trail, the state of the lean-tos, odd landmarks and the depth of the snow.
 - The mountains, water, main trail routes and plowed roads are real and stay the same.
 
@@ -97,9 +97,9 @@ These numbers are set for game balance, not measured.
 
 ## On the lake
 
-You start in an open rowboat in a blizzard, with the shore out of sight. The opening tells you which way it lies, and which way to the mouth of Sandy Creek.
+You start in an open rowboat in a blizzard, with the shore out of sight. Each run picks a random point in a zone ½ to 1 mile offshore, about 5 miles long, from the west end of Hamlin Beach to the end of Martin Road. It's the same zone at every difficulty. The opening tells you which way it lies, and which way to the mouth of Sandy Creek.
 
-- **Go ashore** and you're off the water soonest, but on an empty beach with a closed park behind it. **Keep rowing** for the creek and it's a longer pull, to sheltered water, and a shorter walk to the village.
+- **Go ashore** and you're off the water soonest, but on an empty beach with a closed park behind it. **Keep rowing** for the creek and it's usually a longer pull, to sheltered water. If you start at the west end, it's also a shorter walk to the village.
 - **The wind decides how hard each one is.** It pushes the boat the whole time, even while you rest. Rowing into it is slow, and a wind off the land can carry you out.
 - **The harder it blows, the higher the waves,** the wetter you get from spray, and the more water comes over the side.
 - **Rowing wears you out.** It's hard work in calm water and harder in waves, into the wind or with water in the boat. A slower pace costs less Stamina.
@@ -200,7 +200,7 @@ None of them reviewed or endorsed this game.
 ### 1.0: First release
 
 - Three areas, with 53 real places for stories and five pieces of real terrain. Each run has a new starting point and changed land.
-- Lake Ontario Shoreline: start in a rowboat off Hamlin Beach State Park in a real past blizzard, with wind, waves and a boat to keep afloat.
+- Lake Ontario Shoreline: start in a rowboat somewhere off Hamlin Beach in a real past blizzard, with wind, waves and a boat to keep afloat.
 - A guide to each area before you start, and an opening story on its own screen.
 - Real trails, logging roads, lakes, land cover and shelters.
 - Wind and rain sounds, a recorded campfire, a recorded creek that gets louder as you near it, cues for what you do, and now and then an owl or a howl far off at night, never more than 2 a night. By day there are up to 4 bird calls, only while the sky is clear or partly cloudy. The **Sound** button turns them off.

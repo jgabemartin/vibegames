@@ -60,7 +60,7 @@ const SPOTS = {
     ["Crane Mountain", "in the woods around Crane Mountain", "Johnsburg", "Crane Mountain is a steep, cliff-sided mountain with a pond near its top.", "whiteface", 43.545, -73.97, "sled"],
   ],
   ontario: [
-    ["Hamlin Beach State Park", "in a rowboat on Lake Ontario, somewhere off Hamlin Beach State Park, in a blizzard", "Hamlin", "Hamlin Beach State Park lies on the south shore of Lake Ontario, about 25 miles west of Rochester. In winter the beaches are empty, and the lake beyond them runs unbroken to Canada.", "ontario", 43.36, -77.95],
+    ["Hamlin Beach State Park", "in a rowboat on Lake Ontario, somewhere off the shore near Hamlin Beach State Park, in a blizzard", "Hamlin", "Hamlin Beach State Park lies on the south shore of Lake Ontario, about 25 miles west of Rochester. In winter the beaches are empty, and the lake beyond them runs unbroken to Canada.", "ontario", 43.36, -77.95],
   ],
 };
 for (const [area, list] of Object.entries(SPOTS)) SPOTS[area] = list.map(([name, where, town, about, land, lat, lon, note]) =>
