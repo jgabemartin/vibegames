@@ -105,7 +105,7 @@ You start in an open rowboat in a blizzard, with the shore out of sight. The ope
 - **Rowing wears you out.** It's hard work in calm water and harder in waves, into the wind or with water in the boat. A slower pace costs less Stamina.
 - **Waves put water in the boat.** Bail before it gets heavy. A full boat can roll and leave you in the lake, holding on to the hull. You can try to right it or kick for shore.
 - **The map fills in along the way you row,** as far as you can see, which in a blizzard is only the water around you.
-- **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. It costs Warmth however you do it, and just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer.
+- **You can't land the boat.** Heavy slush and a shelf of ice stop it about 20 yards from the beach, so you have to step into the lake and wade. It costs Warmth however you do it, and just stepping in soaks you to the thighs. Saying how you'll keep your clothes dry helps, but a wave can still knock you down. The creek mouth is shallower and calmer. In freezing air, soaked clothes keep your Warmth down until they dry, however hard you walk.
 - Once ashore, the boat stays where you left it, and you can push off again.
 - **Every road is buried, the power is out, and nobody can come looking for you.** To be rescued, you have to walk to the village of Hamlin, about 4 miles inland. The fire station is open, and a few houses near it have someone home.
 - **Plan on a night outdoors.** In deep snow and wind it's most of a day's walk, and the first day is already half gone. The farms along the way are dark and empty, but a porch gives some shelter and a barn gives more.
@@ -184,7 +184,7 @@ None of them reviewed or endorsed this game.
 ## Credits
 
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free service is for non-commercial use, so this game must stay free.
-- Elevations from the Copernicus DEM, through Open-Meteo.
+- Elevations from the Copernicus DEM, through Open-Meteo. On the Lake Ontario shoreline, bare-ground elevations from the USGS 3D Elevation Program (public domain), averaged over each 250 m square.
 - Trails, roads, water and shelters © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the [Open Database License](https://opendatacommons.org/licenses/odbl/). The `location-` files are built from it and are shared under the same license.
 - Land cover from the USGS National Land Cover Database 2021 (public domain).
 - Building counts around Hamlin from [USA Structures](https://disasters.geoplatform.gov/USA_Structures/), by FEMA and Oak Ridge National Laboratory. The game keeps only how many stand in each 250 m square, with no addresses.

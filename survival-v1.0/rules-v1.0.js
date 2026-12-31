@@ -136,6 +136,8 @@ const Rules = (() => {
   // rate: W lost per degree, which shivering can't win back; sag: how far below 37 C a body working hard settles, per degree, up to most.
   // It fades out at deep times that, where skin blood flow has shut down; past there, wet clothes and cold air do the rest (tuning)
   const WINDCHILL = { rate: 3, sag: 0.03, most: 0.35, deep: 1.4 };
+  // soaked: how far below 37 C a body on the move settles when its clothes are full of icy water, in freezing air (tuning). It lasts until they dry
+  const SOAKED = 1.6;
   const WATER = { wading: { part: 0.2, wet: 0.35, legs: 0.8 } /* legs: how much of the chill shivering can't make up for, because cold legs send cold blood back to the core (tuning) */, in_it: { part: 1, wet: 1 }, shore: { part: 0.25, wet: 0 } /* wading in from the boat; land() decides how wet they get */, loss: 15 };
 
   // An open rowboat. speed: m per hour in calm water; drift: the part of the wind's speed that a boat is pushed along at; head: speed lost for
@@ -154,5 +156,5 @@ const Rules = (() => {
   // Jobs that never go ahead until the player has said how. Engine.described checks it
   const NEEDS_DETAIL = ["fire", "shelter", "first_aid", "treat_water", "signal", "trap", "navigate", "forage", "craft"];
 
-  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, WINDCHILL, BOAT, FIRES, burnRate, FAINT, NDE };
+  return { RUN_MIN, STEP, CURVES, BANDS, score, band, bandName, COVER, EFFECTS, COMPASS, DIRECTIONS, TRACK, MATERIALS, HAZARDS, THREATS, TECH, ITEMS, NEEDS_DETAIL, UNTIL, LONGEST, WATER, SOAKED, WINDCHILL, BOAT, FIRES, burnRate, FAINT, NDE };
 })();
