@@ -23,7 +23,9 @@ const LOCATIONS = {
     startSnow: { 11: 0.1, 12: 0.2, 1: 0.25, 2: 0.3, 3: 0.15 }, // tuning
     storm: true, // always one of the saved blizzards, starting while it's blowing
     blows: true, // wind-driven snow cuts the view
-    boat: { shore: "south", harbor: "harbor", cols: [11, 20] }, // cols: which stretch of water runs start on, off the park
+    // Every run starts at a random point in this zone, 1/2 to 1 mile off the nearest shore. x: meters from the map's west edge,
+    // from the west end of the sand at Hamlin Beach to where Martin Road meets the lake (both from OpenStreetMap)
+    boat: { shore: "south", harbor: "harbor", zone: { x: [3179, 10976], off: [805, 1609] } },
     cover_names: { m: "an open farm field", w: "a frozen marsh, all cattails and humps", c: "brushy old field", h: "bare hardwoods", v: "a street of dark houses, all locked" },
     track_names: { t: "a park path, just a dent in the snow", l: "a road buried under drifts" },
     station: "station", // the landmark that is the way out
@@ -62,8 +64,8 @@ const AREAS = {
     risks: ["Hard cold, worst at night and in wind.", "Bogs and brooks that soak your feet.", "Slow going through spruce and blowdown, and long gaps between roads.", "Early dark: winter days are short this far north."],
   },
   ontario: {
-    name: "Lake Ontario Shoreline", places: ["ontario"], intro: "Off Hamlin Beach State Park, New York. You're in an open rowboat, in a blizzard.",
-    terrain: "Open water, then an icy, stony beach. Behind it are a closed state park, marshes and flat farm fields. Sandy Creek, a few miles east of the park, is the nearest sheltered water. The village of Hamlin is about 4 miles inland. Every road is buried, and the farms along the way are dark and empty.",
+    name: "Lake Ontario Shoreline", places: ["ontario"], intro: "Off the shore near Hamlin Beach State Park, New York. You're in an open rowboat, in a blizzard.",
+    terrain: "Open water, then an icy, stony beach. Behind it are a closed state park, marshes and flat farm fields. Sandy Creek, a few miles east of the beach, is the nearest sheltered water. The village of Hamlin is about 4 miles inland. Every road is buried, and the farms along the way are dark and empty.",
     weather: "A real blizzard from the last few years. Snow and wind hide the shore, and the lake is barely above freezing. The storm eases in time, but the cold stays.",
     risks: ["Cold water: a swamped boat puts you in it, and you have minutes, not hours.", "Wind that pushes you off course, or out into the lake.", "Waves breaking over the side.", "Ice and heavy slush along the shore: no boat can land, so you'll have to wade the last stretch.", "Whiteout: on land or water, you may not see 100 yards.", "No plows and no search parties: to be rescued, you have to walk to the village of Hamlin. You will probably have to camp on the way."],
   },

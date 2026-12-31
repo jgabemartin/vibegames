@@ -110,7 +110,7 @@ const Story = (() => {
     let S, fair = false;
     for (let k = 0; k < 10 && !fair; k++) {
       const s0 = { rng: (seed + k * 7919) | 0 }, r = () => Engine.rnd(s0);
-      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot, past), against = L.boat ? [11, 13, 15].reduce((m, i) => m + weather.wind[i] * Math.cos(((weather.dir[i] - Engine.bearing(L.boat.shore)) * Math.PI) / 180), 0) / 3 : 0, st = Land.start(L, r, difficulty, avoid, against);
+      const land = (seed + k * 7919) | 0, L = Land.make(LOCATIONS[locId], land), o = origin(r, weather, player, difficulty, L, spot, past), st = Land.start(L, r, difficulty, avoid);
       o.hint = st.hints[Math.floor(r() * st.hints.length)]; // always, so hiking out is a real choice
       o.go = st.go;
       const l = Astronomy.day(L.lat, L.lon, weather.start, weather.offset), startMin = Math.round((l.sunset - 60 * (2.2 + r() * 1.8)) / 5) * 5;
