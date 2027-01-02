@@ -1,0 +1,17 @@
+{
+  "id": "fairport",
+  "about": "Main Street, Fairport NY: the village's point in OpenStreetMap",
+  "origin": [
+    43.0993,
+    -77.44301
+  ],
+  "radius": 8047,
+  "connect_road": "South Main Street",
+  "home": false,
+  "address_points": "node",
+  "water": true,
+  "terrain": true,
+  "bench_pois": true,
+  "cdl_year": 2025,
+  "county": "monroe"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "greece",
+  "about": "Greece Town Hall on Long Pond Road, Greece NY: the town's point in OpenStreetMap",
+  "origin": [
+    43.25818,
+    -77.69701
+  ],
+  "radius": 8047,
+  "connect_road": "Long Pond Road",
+  "home": false,
+  "address_points": "node",
+  "lake_relation": 1206310,
+  "water": true,
+  "terrain": true,
+  "bench_pois": true,
+  "cdl_year": 2025,
+  "county": "monroe"
+}

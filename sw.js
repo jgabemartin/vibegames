@@ -1,8 +1,8 @@
-// Offline cache for the home-screen versions of Batting Practice and PlowTime, served from GitHub Pages
+// Offline cache for the home-screen versions of Batting Practice and Plowed (once called PlowTime), served from GitHub Pages
 // (https://jgabemartin.github.io/vibegames/). It sits at the top of the site so it covers both games'
-// fixed addresses (batting-practice/, plowtime/) and their current versions' folders.
+// fixed addresses (batting-practice/, plowed/, and plowtime/, Plowed's old one) and their current versions' folders.
 // When Batting Practice gets a new version: update BP below and change CACHE, so phones pick it up.
-// When PlowTime gets a new version: update PT below and change PT_CACHE.
+// When Plowed gets a new version: update PT below and change PT_CACHE.
 const BP = "batting-practice-v1.9";
 const CACHE = "vibegames-batting-practice-1.9-7";
 const FILES = [
@@ -30,10 +30,16 @@ const FILES = [
   `${BP}/glove-4-v1.9.js`,
 ];
 
-const PT = "plowtime-v2.0";
-const PT_CACHE = "vibegames-plowtime-2.0-2";
+const PT = "plowed-v2.5";
+const PT_CACHE = "vibegames-plowed-2.5-1";
 // Hamlin's data is saved ahead of time; another town's (Kirkland's is big) is saved the first time it's played
 const PT_FILES = [
+  "plowed/",
+  "plowed/index.html",
+  "plowed/manifest.webmanifest",
+  "plowed/icon-180.png",
+  "plowed/icon-192.png",
+  "plowed/icon-512.png",
   "plowtime/",
   "plowtime/index.html",
   "plowtime/manifest.webmanifest",
@@ -42,27 +48,28 @@ const PT_FILES = [
   "plowtime/icon-512.png",
   `${PT}/`,
   `${PT}/index.html`,
-  `${PT}/style-v2.0.css`,
+  `${PT}/style-v2.5.css`,
   `${PT}/three.min.js`,
-  `${PT}/places-v2.0.js`,
+  `${PT}/places-v2.5.js`,
   `${PT}/places/hamlin/map.js`,
   `${PT}/places/hamlin/buildings.js`,
   `${PT}/places/hamlin/land.js`,
   `${PT}/places/hamlin/terrain.js`,
-  `${PT}/sfx-v2.0.js`,
-  `${PT}/engine-loop-v2.0.js`,
-  `${PT}/horn-v2.0.js`,
-  `${PT}/sled-loop-v2.0.js`,
-  `${PT}/gifts-v2.0.js`,
-  `${PT}/barks-v2.0.js`,
-  `${PT}/cheers-v2.0.js`,
-  `${PT}/bonks-v2.0.js`,
-  `${PT}/trees-v2.0.js`,
-  `${PT}/wrecks-v2.0.js`,
-  `${PT}/rig-music-v2.0.js`,
-  `${PT}/santa-v2.0.js`,
-  `${PT}/church-v2.0.js`,
-  `${PT}/game-v2.0.js`,
+  `${PT}/sfx-v2.5.js`,
+  `${PT}/engine-loop-v2.5.js`,
+  `${PT}/horn-v2.5.js`,
+  `${PT}/sled-loop-v2.5.js`,
+  `${PT}/gifts-v2.5.js`,
+  `${PT}/barks-v2.5.js`,
+  `${PT}/cheers-v2.5.js`,
+  `${PT}/bonks-v2.5.js`,
+  `${PT}/trees-v2.5.js`,
+  `${PT}/wrecks-v2.5.js`,
+  `${PT}/rig-music-v2.5.js`,
+  `${PT}/santa-v2.5.js`,
+  `${PT}/church-v2.5.js`,
+  `${PT}/voices-v2.5.js`,
+  `${PT}/game-v2.5.js`,
 ];
 
 self.addEventListener("install", (e) => {
@@ -83,11 +90,11 @@ self.addEventListener("activate", (e) => {
 // Network first, so an update shows up as soon as the phone is online; the saved copy when it isn't.
 // "no-cache" makes the phone check with GitHub every time instead of reusing its own short-term
 // copy of a file, so a page and its stylesheet always come from the same update.
-// Only Batting Practice and PlowTime are kept; the other games just load from the network as usual.
+// Only Batting Practice and Plowed are kept; the other games just load from the network as usual.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  const game = url.pathname.includes("/batting-practice") ? CACHE : url.pathname.includes("/plowtime") ? PT_CACHE : null;
+  const game = url.pathname.includes("/batting-practice") ? CACHE : url.pathname.includes("/plowed") || url.pathname.includes("/plowtime") ? PT_CACHE : null;
   if (!game) return;
   e.respondWith(
     fetch(e.request, { cache: "no-cache" })
